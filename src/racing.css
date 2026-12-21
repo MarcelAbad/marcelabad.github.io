@@ -1,0 +1,66 @@
+/* SIDEWAYS · capa de estilo "Racing moderno": fondo oscuro, acentos rojo/amarillo, letra deportiva y botones con corte en diagonal */
+:root{--ac:#ff2a4d;--ac2:#ffd23a;--panel:rgba(10,10,18,.9);--linea:rgba(255,255,255,.12);--tit:'Orbitron','Arial Black',system-ui,sans-serif;--cuerpo:'Rajdhani','Segoe UI',system-ui,sans-serif}
+#pantalla *,#nav *,#menu *,#fin *,#pausa *,#hud *,#toast,#cp,#cp *,#aviso,#cuenta,#b-menu,.tb{font-family:var(--cuerpo)!important}
+body #logo,body #m-nombre,body #m-correr,body #tiempo,body #vel,body #cuenta,body #aviso,body #cp .cp2,body #f-tiempo,body #p-titulo,body #pantalla h2,body #pantalla h3,body #f-otra,body .f-botones button,body .p-botones button,body .comprar,body #tabs button,body .stats b,body .fila b,body .fila .pos,body #m-regla,body #cartera .coin{font-family:var(--tit)!important;font-style:italic;font-weight:900}
+body #logo{letter-spacing:.14em;font-size:22px;text-shadow:0 0 16px rgba(255,42,77,.6)}
+body #logo b{color:var(--ac2)}
+/* barra superior */
+#nav{background:linear-gradient(180deg,rgba(8,8,16,.92),rgba(8,8,16,0))}
+#tabs button{border-radius:0;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);background:rgba(255,255,255,.08);padding:9px 20px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;border:0}
+#tabs button.on{background:linear-gradient(90deg,var(--ac),#ff7a2a);box-shadow:none;border:0}
+#cartera .coin{border-radius:0;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);background:#14141f;border:0;color:var(--ac2);font-size:13px;padding:8px 18px}
+#cartera .niv i,.barra-xp,.logro i{height:5px;border-radius:0;transform:skewX(-20deg)}
+/* panel lateral */
+#pantalla{background:linear-gradient(90deg,var(--panel) 80%,rgba(10,10,18,0));border-right:0}
+#pantalla h2{font-size:26px;letter-spacing:.08em;text-shadow:0 0 18px rgba(255,42,77,.5);padding-left:12px;border-left:5px solid var(--ac)}
+#pantalla h3{font-size:12px;letter-spacing:.3em;color:var(--ac2);display:flex;align-items:center;gap:10px}
+#pantalla h3::after{content:"";flex:1;height:2px;background:linear-gradient(90deg,var(--ac),transparent)}
+.hint{font-size:15px;font-weight:600}
+.cats button{border-radius:0;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);padding:8px 16px;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:0;background:#1b1b2a}
+.cats button.on{background:var(--ac2);color:#111}
+.card{border-radius:0;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));background:linear-gradient(160deg,#1b1b2a,#12121c);border:0;box-shadow:inset 0 0 0 2px transparent}
+.card:hover{background:linear-gradient(160deg,#26263a,#16161f)}
+.card b{font-size:15px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.card em{font-size:14px}
+.card.eq{box-shadow:inset 0 0 0 2px #5dff9a}.card.sel{box-shadow:inset 0 0 0 2px var(--ac2);background:linear-gradient(160deg,rgba(255,210,58,.22),#12121c)}
+.comprar,#f-otra,.f-botones button,.p-botones button,#m-correr{border-radius:0;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);background:linear-gradient(90deg,var(--ac),#ff7a2a)}
+.f-botones button.sec,.p-botones button{background:#222232}
+.p-botones button:first-child{background:linear-gradient(90deg,var(--ac),#ff7a2a)}
+#m-correr{padding:16px 54px 16px 36px;letter-spacing:.1em;box-shadow:0 0 30px rgba(255,42,77,.5)}
+#m-correr:hover{filter:brightness(1.12);background:linear-gradient(90deg,var(--ac),#ff7a2a)}
+.comprar.conf{background:#16b866}.comprar.off{background:#3a3a4a}
+.oferta{border-radius:0;border-color:var(--ac2);background:linear-gradient(90deg,rgba(255,42,77,.32),rgba(255,210,58,.14))}
+#compra{background:rgba(8,8,14,.97);border-top:2px solid var(--ac)}
+/* ranking y perfil */
+.fila{border-radius:0;border-left:4px solid var(--ac);background:#161622;font-size:16px}
+.fila.yo{background:rgba(255,210,58,.18);border-left-color:var(--ac2);border-top:0;border-right:0;border-bottom:0}
+.avatar{border-radius:0;clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,0 100%);border:0;background:linear-gradient(135deg,var(--ac),#ff7a2a)}
+.stats div{border-radius:0;background:#161622;border-bottom:3px solid var(--ac)}
+.stats b{font-size:17px}.stats span{font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.logro{border-radius:0;background:#161622;border-left:4px solid #3a3a4a;font-size:15px}
+.logro.ok{background:rgba(93,255,154,.1);border-left-color:#5dff9a}
+.logro b{font-size:16px;letter-spacing:.04em}.logro small{font-size:14px}
+.fila-bk button{border-radius:0;background:#222232;font-size:14px}.fila-bk .peligro{background:#6b1f2e}
+.datos input,#in-codigo{border-radius:0}
+/* menú principal */
+#menu{background:linear-gradient(90deg,rgba(8,8,16,.82),rgba(8,8,16,0) 64%)}
+#m-fecha{color:var(--ac);letter-spacing:.3em;font-weight:700}
+#m-nombre{font-size:clamp(40px,8.4vw,98px);letter-spacing:.02em;text-shadow:0 0 30px rgba(255,42,77,.45),0 4px 0 rgba(0,0,0,.4)}
+#m-datos,#m-tip,#m-mejor,#m-racha{font-size:16px;letter-spacing:.08em}
+#m-regla{font-size:clamp(18px,3.4vw,26px)}
+/* HUD y pausa */
+#tiempo{font-size:clamp(34px,6vw,56px);text-shadow:0 0 18px rgba(255,42,77,.55)}
+#vel{font-size:clamp(46px,8vw,80px);text-shadow:0 0 22px rgba(255,42,77,.45)}
+#vbar,#tbar{border-radius:0;transform:skewX(-20deg);margin-right:6px}
+#barra{background:linear-gradient(90deg,var(--ac2),var(--ac))}
+#mapa{border-radius:0;border:0;border-left:3px solid var(--ac);clip-path:polygon(0 0,100% 0,100% 100%,16px 100%,0 calc(100% - 16px))}
+#b-menu{border-radius:0;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);border:0;background:rgba(8,8,16,.7);letter-spacing:.14em;font-weight:700;font-size:14px;padding:9px 20px}
+#pausa{background:rgba(6,6,12,.7)}
+#p-titulo{font-size:42px;letter-spacing:.1em;text-shadow:0 0 24px rgba(255,42,77,.6)}
+#f-recomp{border-radius:0;border:0;border-left:4px solid var(--ac);background:rgba(10,10,18,.7)}
+#toast{border-radius:0;border:0;border-left:4px solid var(--ac2);background:#0d0d16;font-size:16px;letter-spacing:.06em}
+.tb{border-radius:50%}
+@media (max-width:760px){html:not(.rot) #tabs button{clip-path:none;padding:6px 4px}html:not(.rot) #pantalla h2{font-size:20px}}
+
+/* la cursiva sintética de Orbitron se sale de la caja y iOS la recorta (el 1 de la cuenta atrás salía cortado): se deja margen */
+body #cuenta,body #aviso{padding:.12em .35em;box-sizing:content-box;overflow:visible;text-align:center}

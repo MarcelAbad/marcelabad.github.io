@@ -1,0 +1,443 @@
+// Interfaz de los menús: barra superior, garaje, tienda, ranking, perfil y pantalla final.
+import { t, idiomaActual, nombreDe, ponerIdioma, aplicar, regla as reglaTxt } from './i18n.js';
+import { CATEGORIAS, POR_ID, clave, delCat, ofertaDelDia, tituloDe } from './catalogo.js';
+import { LOGROS, progresoNivel, diaDe } from './perfil.js';
+import * as online from './online.js';
+import * as sonido from './sonido.js';
+import { banderaImg as bandera } from './cuenta.js';
+import { URL_JUEGO, crearCircuitoDelDia } from './config.js';
+import { reglaDelDia } from './reglas.js';
+import { semillaDeHoy } from './track.js';
+import { cargarFantasmas, ponerFantasma, quitarFantasma, activos, ponerActivos, codigoDe, leerCodigo, simularTrayectoria, codificar } from './fantasma.js';
+import { decodificar as decodRep } from './replay.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+export const fmtTiempo = (s) => { const m = Math.floor(s / 60), r = s - m * 60; return (m ? m + ':' + (r < 10 ? '0' : '') : '') + r.toFixed(3); };
+export const fechaDe = (semilla) => { const d = String(semilla); return d.slice(6, 8) + '/' + d.slice(4, 6) + '/' + d.slice(0, 4); };
+const ICONO_TAB = { carrera: '🏁', garaje: '🔧', tienda: '🛒', ranking: '🏆', amigos: '👥', perfil: '👤', mapas: '🗺️' };
+const TABS = [['carrera', 'race'], ['garaje', 'garage'], ['ranking', 'ranking'], ['mapas', 'maps'], ['amigos', 'friends'], ['perfil', 'profile']];
+const GLIFO = { brillante: '✦', mate: '▬', metalico: '◈', doble: '▌▐', ninguna: '∅', lateral: '▬▬', completa: '█', clasico: '⌐', ninguno: '∅', ducktail: '⎺', gt: '⎴', perla: '◉', cromado: '⬤', llamas: '🔥', rayo: '⚡', velocidad: '≋', damero: '🏁', tribal: '☬', garras: '𝍖', estrellas: '★', rally: '🚗', cupe: '🏎️', pickup: '🛻', buggy: '🚙', f1: '🏎️', clasica: '✱', deportiva: '✺', turbina: '✷', malla: '⌗', tuerca: '⬢', disco: '◍' };
+
+const avatarDe = (a, def = '🏎️') => POR_ID[clave('avatar', a)]?.valor || (a && String(a).length <= 4 ? esc(a) : def);
+
+export function crearUI(ctx) {
+  const { perfil, semilla } = ctx;
+  let amigosDatos = ctx.demoAmigos || {}, tab = 'carrera', cat = 'pintura', sel = null, confirmando = null, rankDatos = ctx.demoRanking ? ctx.demoRanking.hoy : null, histDatos = ctx.demoRanking ? ctx.demoRanking.hist : null, rkVista = 'hoy', rankCargando = false, backupTxt = '', ui = {};
+  ui.previa = null; ui.previas = {};   // previas: todo lo que estás probando sin tenerlo (varias piezas a la vez)
+
+  // ---------- amistades (con solicitud) y perfil público ----------
+  let social = { recibidas: [], enviadas: [], amigos: [] }, socialOk = false, subido = '';
+  async function cargarSocial() {
+    if (ctx.demo || !online.hayServidor()) return;
+    const r = await online.amistades(perfil); if (!r.ok) return;
+    const antes = social.recibidas.length;
+    social = { recibidas: r.recibidas || [], enviadas: r.enviadas || [], amigos: r.amigos || [] }; socialOk = true;
+    let cambio = false; for (const id of social.amigos) if (!perfil.d.amigos.some((a) => a.id === id)) { perfil.d.amigos.push({ id, nombre: '' }); cambio = true; }
+    if (cambio) { perfil.guardar(); cargarAmigos(); }
+    if (social.recibidas.length > antes && antes !== -1 && socialPrimera) toast(t('fr_req_toast'), 3500);
+    socialPrimera = true; pintarNav(); if (tab === 'amigos' || tab === 'jugador') pintar();
+  }
+  let socialPrimera = false;
+  const resumenPropio = () => { const s = perfil.d.stats, p = progresoNivel(perfil.d.xp); return { nivel: p.nivel, carreras: s.carreras, dias: s.diasJugados, racha: perfil.racha(semilla), mejorRacha: s.mejorRacha, km: s.km, derrapeSeg: s.derrapeSeg }; };
+  function subirPerfil() {
+    if (ctx.demo || !online.hayServidor()) return;
+    const r = resumenPropio(), clv = JSON.stringify([r, perfil.d.equipo, perfil.d.numero, perfil.d.nombre, perfil.d.pais]); if (clv === subido) return; subido = clv;
+    online.subirPerfil(perfil, r).then((x) => { if (!x || !x.ok) subido = ''; });
+  }
+  let hSubir = 0; perfil.alCambiar(() => { clearTimeout(hSubir); hSubir = setTimeout(subirPerfil, 5000); });
+  setTimeout(() => { subirPerfil(); cargarSocial(); }, 2500);
+  setInterval(() => { if (!document.hidden && ctx.estado() === 'menu') cargarSocial(); }, 45000);
+
+  // ---------- helpers ----------
+  const equipado = (c) => perfil.d.equipo[c];
+  const muestra = (x, vista) => {
+    if (vista === 'color') return `<i class="sw" style="background:${hex(x.valor)}"></i>`;
+    if (vista === 'emoji') return `<span class="em">${x.valor}</span>`;
+    return `<span class="gl">${GLIFO[x.valor] || '•'}</span>`;
+  };
+  function toast(msg, ms = 2400) {
+    const el = $('toast'); el.innerHTML = msg; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), ms);
+  }
+  const MON = '<i class="mon"></i>';
+  const monedaTxt = (n) => MON + ' ' + Math.floor(n).toLocaleString(idiomaActual() === 'es' ? 'es-ES' : 'en-US');
+
+  // ---------- puntos rojos (avisos) ----------
+  const recordLocal = (s) => { try { return Number(localStorage.getItem('mejor-' + s)) || 0; } catch (e) { return 0; } };
+  const mapaJugado = (s) => recordLocal(s) > 0 || (perfil.d.dias[s]?.n || 0) > 0;
+  const PUNTO = '<i class="pto pt-d"></i>';
+  function puntoDe(id) {
+    if (ctx.demo) return '';
+    try {
+      if (id === 'mapas') return diasMapas().some((s) => !mapaJugado(s)) ? PUNTO : '';                    // algún mapa sin jugar
+      if (id === 'garaje') { const of = ofertaDelDia(semilla); return !perfil.tiene(of.objeto.cat, of.objeto.id) && perfil.d.ofertaVista !== semilla ? PUNTO : ''; }   // oferta del día sin mirar
+    } catch (e) {}
+    return '';
+  }
+
+  // ---------- barra superior ----------
+  function pintarNav() {
+    const p = progresoNivel(perfil.d.xp);
+    $('tabs').innerHTML = TABS.map(([id, k]) => `<button data-tab="${id}" class="${tab === id || (tab === 'micoche' && id === 'perfil') || (tab === 'jugador' && id === jugadorVuelta) ? 'on' : ''}"><span class="ic">${ICONO_TAB[id]}</span><span class="tx">${t(k)}</span>${id === 'amigos' && social.recibidas.length ? `<i class="pto">${social.recibidas.length}</i>` : ''}${puntoDe(id)}</button>`).join('');
+    $('cartera').innerHTML = `<span class="coin">${monedaTxt(perfil.d.monedas)}</span><span class="niv" title="${p.dentro} / ${p.total} XP"><b>${t('level')} ${p.nivel}</b><i><u style="width:${Math.round(p.frac * 100)}%"></u></i></span>`;
+  }
+
+  // ---------- pantalla RACE (menú principal) ----------
+  function pintarCarrera() {
+    const racha = perfil.racha(semilla), hecho = perfil.hechoHoy(semilla);
+    $('m-racha').innerHTML = racha > 0
+      ? `<span class="fuego">🔥 ${racha}</span> ${t('streak')} · ${hecho ? '✅ ' + t('daily_done') : '🎁 ' + t('daily_ready')}`
+      : `<span class="fuego">🔥</span> ${t('streak_none')} · 🎁 ${t('daily_ready')}`;
+  }
+
+  // ---------- GARAJE (garaje y tienda en una sola pantalla) ----------
+  function chipsCategoria() {
+    return `<div class="cats">${CATEGORIAS.map(c => `<button data-cat="${c.id}" class="${cat === c.id ? 'on' : ''}">${esc(nombreDe(c.n))}</button>`).join('')}</div>`;
+  }
+  function pintarGaraje() {
+    const c = CATEGORIAS.find(x => x.id === cat), items = delCat(cat);
+    const of = ofertaDelDia(semilla), ox = of.objeto, oMio = perfil.tiene(ox.cat, ox.id);
+    if (!ctx.demo && perfil.d.ofertaVista !== semilla) { perfil.d.ofertaVista = semilla; perfil.guardar(); pintarNav(); }   // ya vio la oferta de hoy: se quita el punto rojo
+    const tarjetas = items.map(x => {
+      const mio = perfil.tiene(x.cat, x.id), eq = equipado(x.cat) === x.id, bloq = perfil.nivel < x.nivel;
+      const reqEx = x.exclusivo ? (() => { const pr = x.exclusivo.prog(perfil.d); return `🔒 ${esc(nombreDe(x.exclusivo.req))} (${Math.min(pr[0], pr[1])}/${pr[1]})`; })() : '';
+      const estado = eq ? `<em class="ok">✓ ${t('equipped')}</em>` : mio ? `<em class="ok2">${t('owned')}</em>` : x.exclusivo ? `<em class="cand">${reqEx}</em>` : bloq ? `<em class="cand">🔒 ${t('locked_lv')} ${x.nivel}</em>` : `<em class="${perfil.d.monedas >= precioDe(x) ? '' : 'cand'}">${MON} ${precioDe(x)}</em>`;
+      const puesto = sel && sel.cat === x.cat && sel.id === x.id;
+      return `<button class="card ${puesto ? 'sel' : ''} ${eq ? 'eq' : ''} ${mio ? '' : 'lock'}" data-garaje="${x.id}">${muestra(x, c.vista)}<b>${esc(nombreDe(x.n))}</b>${estado}</button>`;
+    }).join('');
+    const oferta = oMio ? '' : `<button class="oferta" data-oferta="1"><span class="etq">${t('offer')} · ${t('off')}</span>${muestra(ox, CATEGORIAS.find(q => q.id === ox.cat).vista)}<b>${esc(nombreDe(ox.n))}</b><em><s>${MON} ${ox.precio}</s> ${MON} ${of.precio}</em></button>`;
+    $('pantalla').innerHTML = `<h2 class="it">${t('garage')}</h2><p class="hint">${t('garage_hint')}</p>${oferta}${chipsCategoria()}${cat === 'franja' && (ui.previas.estiloFranja || equipado('estiloFranja')) === 'ninguna' ? `<p class="aviso-franja">⚠️ ${t('decal_none')} <button data-cat="estiloFranja">${t('decal_pick')}</button></p>` : ''}
+      <div class="grid">${tarjetas}</div>
+      <div class="fila-num"><label>${t('number')}</label><input id="in-numero" inputmode="numeric" maxlength="2" value="${esc(perfil.d.numero)}"></div><div id="compra"></div>`;
+    pintarCompra();
+  }
+  function precioDe(x) { const of = ofertaDelDia(semilla); return of.objeto.cat === x.cat && of.objeto.id === x.id ? of.precio : x.precio; }
+  function pintarCompra() {
+    const el = $('compra'); if (!el) return;
+    if (!sel) { el.classList.remove('on'); el.innerHTML = ''; return; }
+    const x = POR_ID[clave(sel.cat, sel.id)], pr = precioDe(x), mio = perfil.tiene(x.cat, x.id);
+    let btn;
+    if (mio) btn = `<button class="comprar" data-accion="equipar">${equipado(x.cat) === x.id ? '✓ ' + t('equipped') : t('equip')}</button>`;
+    else if (x.exclusivo) { const p2 = x.exclusivo.prog(perfil.d); btn = `<button class="comprar off" disabled>🔒 ${esc(nombreDe(x.exclusivo.req))} · ${Math.min(p2[0], p2[1])}/${p2[1]}</button>`; }
+    else if (perfil.nivel < x.nivel) btn = `<button class="comprar off" disabled>🔒 ${t('locked_lv')} ${x.nivel}</button>`;
+    else if (perfil.d.monedas < pr) btn = `<button class="comprar off" disabled>${t('not_enough')}</button>`;
+    else btn = `<button class="comprar ${confirmando === sel.cat + sel.id ? 'conf' : ''}" data-accion="comprar">${confirmando === sel.cat + sel.id ? t('tap_again') : t('buy') + ' · ' + MON + ' ' + pr}</button>`;
+    el.classList.add('on'); el.innerHTML = `<div class="nom">${esc(nombreDe(x.n))}</div>${btn}`;
+  }
+
+  // ---------- RANKING ----------
+  async function cargarHistorico() {
+    if (ctx.demo || !online.hayServidor() || histDatos) return;
+    histDatos = await online.historico(50); if (tab === 'ranking') pintar();
+  }
+  async function cargarRanking() {
+    if (ctx.demo) return;
+    if (!online.hayServidor() || rankCargando) return;
+    rankCargando = true; rankDatos = null; if (tab === 'ranking') pintar();
+    rankDatos = await online.top(semilla, 50, perfil.d.id); rankCargando = false; if (tab === 'ranking') pintar();
+  }
+  const MEDALLA = ['🥇', '🥈', '🥉'];
+  function pintarHistorico() {
+    const yoId = perfil.d.id;
+    if (!ctx.demo && !online.hayServidor()) return `<p class="hint">${t('rk_offline')}</p>`;
+    if (!histDatos) return `<p class="hint">${t('rk_loading')}</p>`;
+    if (!histDatos.ok) return `<p class="hint">${t('rk_error')}</p>`;
+    const filas = histDatos.top.map((f) => `<div class="fila hist ${f.id === yoId ? 'yo' : ''}"><span class="pos">${MEDALLA[f.rango - 1] || f.rango}</span><span class="av">${avatarDe(f.avatar)}</span><span class="nm">${esc(f.nombre)}</span><span class="cifra"><b>${f.victorias}</b><small>${t('rk_wins')}</small></span><span class="cifra"><b>${f.podios}</b><small>${t('rk_podiums')}</small></span><span class="cifra"><b>${f.dias}</b><small>${t('rk_days')}</small></span></div>`).join('');
+    return `<p class="hint">${t('rk_hist_hint')}</p><div class="lista">${filas || '<p class="hint">—</p>'}</div>`;
+  }
+  function pintarRanking() {
+    const sub = `<div class="cats"><button data-rk="hoy" class="${rkVista === 'hoy' ? 'on' : ''}">${t('rk_daily')}</button><button data-rk="hist" class="${rkVista === 'hist' ? 'on' : ''}">${t('rk_hist')}</button></div>`;
+    if (rkVista === 'hist') { $('pantalla').innerHTML = `<h2 class="it">${t('rk_hist_title')}</h2>${sub}${pintarHistorico()}`; return; }
+    let cuerpo;
+    if (!ctx.demo && !online.hayServidor()) {
+      const dias = Object.entries(perfil.d.dias).sort((a, b) => b[0] - a[0]).slice(0, 14);
+      cuerpo = `<p class="hint">${t('rk_offline')}</p>` + (dias.length ? `<div class="lista">${dias.map(([s, v]) => `<div class="fila"><span>${fechaDe(s)}</span><b>${fmtTiempo(v.mejor)}</b><em>${v.n}×</em></div>`).join('')}</div>` : `<p class="hint">${t('no_time')}</p>`);
+    } else if (rankCargando || !rankDatos) cuerpo = `<p class="hint">${t('rk_loading')}</p>`;
+    else if (!rankDatos.ok) cuerpo = `<p class="hint">${t('rk_error')}</p>`;
+    else {
+      const filas = rankDatos.top.map(f => `<div class="fila rk ${f.id === perfil.d.id ? 'yo' : ''} ${f.rango <= 3 ? 'p' + f.rango : ''}"><button class="rk-ver" ${f.id === perfil.d.id ? '' : `data-jugador="${f.id}"`}><span class="pos">${MEDALLA[f.rango - 1] || f.rango}</span><span class="av">${avatarDe(f.avatar)}</span><span class="nm">${bandera(f.pais)}<i>${esc(f.nombre)}</i></span><b>${fmtTiempo(f.tiempo)}</b></button>${f.id !== perfil.d.id ? `<button class="gh" data-ghonline="${f.id}" title="${t('gh_title')}">👻</button>` : '<span class="gh-vacio"></span>'}</div>`).join('');
+      const sin = (rankDatos.sinTiempo || []).map(f => `<div class="fila rk nofin ${f.id === perfil.d.id ? 'yo' : ''}"><button class="rk-ver" ${f.id === perfil.d.id ? '' : `data-jugador="${f.id}"`}><span class="pos">–</span><span class="av">${avatarDe(f.avatar)}</span><span class="nm">${bandera(f.pais)}<i>${esc(f.nombre)}</i></span><b style="opacity:.55;font-size:.7em">${t('rk_nofin')}</b></button><span class="gh-vacio"></span></div>`).join('');
+      const yo = rankDatos.yo && !rankDatos.top.some(f => f.id === perfil.d.id) ? `<div class="fila rk yo"><button class="rk-ver"><span class="pos">${rankDatos.yo.rango}</span><span class="av">${esc(perfil.d.equipo.avatar ? POR_ID[clave('avatar', perfil.d.equipo.avatar)]?.valor || '' : '')}</span><span class="nm"><i>${t('rk_you')}</i></span><b>${fmtTiempo(rankDatos.yo.tiempo)}</b></button><span class="gh-vacio"></span></div>` : '';
+      cuerpo = `<p class="hint">${rankDatos.jugadores || rankDatos.total} ${t('players')} · ${rankDatos.intentos ? rankDatos.intentos + ' ' + t('tries') + ' · ' : ''}${fechaDe(semilla)}</p><div class="lista">${filas || (sin ? '' : '<p class="hint">—</p>')}${yo}${sin}</div>`;
+    }
+    $('pantalla').innerHTML = `<h2 class="it">${t('rk_today')}</h2>${sub}${cuerpo}`;
+  }
+
+  // ---------- PERFIL DE OTRO JUGADOR ----------
+  let jugador = null, jugadorVuelta = 'ranking', jugadorExtra = null;
+  function datosJugador(id) {
+    const f = rankDatos && rankDatos.ok && rankDatos.top.find((x) => x.id === id), d = amigosDatos[id], a = (perfil.d.amigos || []).find((x) => x.id === id), s = social.recibidas.find((x) => x.id === id);
+    const base = f || d || s || {}; return { id, nombre: base.nombre || (a && a.nombre) || '…', avatar: base.avatar, pais: base.pais || '', tiempo: base.tiempo || null, rango: f ? f.rango : null };
+  }
+  async function abrirJugador(id) {
+    jugadorVuelta = tab === 'amigos' ? 'amigos' : 'ranking'; jugador = datosJugador(id); jugadorExtra = null; mostrar('jugador');
+    const r = await online.jugador(id); if (!jugador || jugador.id !== id) return;
+    jugadorExtra = r.ok ? r : { vacio: true };
+    if (r.ok) { jugador.nombre = r.nombre || jugador.nombre; jugador.avatar = r.avatar || jugador.avatar; jugador.pais = r.pais || jugador.pais; }
+    if (tab === 'jugador') {
+      ui.previas = {}; if (r.ok && r.equipo) { for (const c of CATEGORIAS) { const v = r.equipo[c.id]; if (v && POR_ID[clave(c.id, v)]) ui.previas[c.id] = v; } ui.previas.__numero = r.equipo.numero; }
+      ctx.reconstruir(); pintar();
+    }
+  }
+  function estadoAmistad(id) { return social.amigos.includes(id) || (socialOk === false && (perfil.d.amigos || []).some((a) => a.id === id)) ? 'amigo' : social.enviadas.includes(id) ? 'enviada' : social.recibidas.some((r) => r.id === id) ? 'recibida' : (perfil.d.amigos || []).some((a) => a.id === id) ? 'amigo' : 'ninguna'; }
+  function pintarJugador() {
+    const j = jugador; if (!j) { mostrar(jugadorVuelta); return; }
+    const yo = ctx.mejor(), dl = j.tiempo && yo ? j.tiempo - yo : null, ex = jugadorExtra && jugadorExtra.ok ? jugadorExtra : null, rs = ex && ex.resumen, e = estadoAmistad(j.id);
+    const km = (x) => (x < 10 ? x.toFixed(1) : Math.round(x)), mins = (x) => Math.floor(x / 60) + ' min';
+    const nivel = rs ? rs.nivel : null;
+    const acciones = e === 'amigo' ? `<button data-amistad="quitar" data-otro="${j.id}">✓ ${t('jg_friend')} · ${t('fr_remove')}</button>`
+      : e === 'enviada' ? `<button data-amistad="quitar" data-otro="${j.id}">⏳ ${t('fr_sent')} · ${t('fr_cancel')}</button>`
+      : e === 'recibida' ? `<button class="jg-add" data-amistad="aceptar" data-otro="${j.id}">✓ ${t('fr_accept')}</button><button data-amistad="rechazar" data-otro="${j.id}">✕ ${t('fr_reject')}</button>`
+      : `<button class="jg-add" data-amistad="pedir" data-otro="${j.id}">➕ ${t('jg_add')}</button>`;
+    $('pantalla').innerHTML = `
+      <button class="mc-atras" data-tab="${jugadorVuelta}">← ${t(jugadorVuelta === 'amigos' ? 'friends' : 'ranking')}</button>
+      <div class="jg-cab"><span class="jg-av">${avatarDe(j.avatar, '👤')}</span><div><h2 class="it">${bandera(j.pais)} ${esc(j.nombre)}</h2>${nivel ? `<div class="titulo it">${esc(nombreDe(tituloDe(nivel)))} · ${t('level')} ${nivel}</div>` : ''}</div></div>
+      <div class="fila-bk">${acciones}${j.tiempo ? `<button data-ghonline="${j.id}">👻 ${t('fr_race')}</button>` : ''}</div>
+      <div class="stats">
+        <div><b>${j.rango ? '#' + j.rango : '—'}</b><span>${t('jg_rank')}</span></div>
+        <div><b>${j.tiempo ? fmtTiempo(j.tiempo) : '—'}</b><span>${t('fr_today')}</span></div>
+        <div><b class="${dl === null ? '' : dl < 0 ? 'peor' : 'mejor'}">${dl === null ? '—' : (dl > 0 ? '+' : '−') + Math.abs(dl).toFixed(2)}</b><span>${t('fr_vs')}</span></div>
+        ${rs ? `<div><b>${rs.carreras}</b><span>${t('races')}</span></div><div><b>${rs.dias}</b><span>${t('days')}</span></div><div><b>🔥 ${rs.racha}</b><span>${t('streak')}</span></div>
+        <div><b>${rs.mejorRacha}</b><span>${t('best_streak')}</span></div><div><b>${km(rs.km)} km</b><span>${t('km')}</span></div><div><b>${mins(rs.derrapeSeg)}</b><span>${t('drift_time')}</span></div>` : ''}</div>
+      ${!jugadorExtra ? `<p class="hint">${t('jg_loading')}</p>` : ''}`;
+  }
+
+  // ---------- MAPAS ANTERIORES ----------
+  // los últimos 30 mapas diarios: nombre del circuito, mejores tiempos (online si hay servidor) y tu récord con su fantasma
+  const recordDe = (s) => { try { return Number(localStorage.getItem('mejor-' + s)) || 0; } catch (e) { return 0; } };
+  const mapasInfo = {}, topMapa = {}; let mapaSel = null, colaInfo = null, colaTop = null;
+  const PRIMER_DIA = 20261218;   // el juego salió el 18-12-2026: no hay mapas anteriores
+  const diasMapas = () => { const l = []; for (let k = 0; k < 31; k++) { const s = semillaDeHoy(new Date(Date.now() - k * 86400000)); if (s >= PRIMER_DIA || k === 0) l.push(s); } return l; };
+  function cargarInfosMapas() {   // genera el circuito de cada día (unos 100 ms) poco a poco, sin congelar el menú
+    if (colaInfo) return; const pend = diasMapas().filter((s) => !mapasInfo[s]); if (!pend.length) return;
+    colaInfo = true; let n = 0;
+    const paso = () => { const s = pend.shift(); if (!s) { colaInfo = null; return; }
+      try { const c = crearCircuitoDelDia(s); mapasInfo[s] = { nombre: c.nombre, zona: c.zona, largo: Math.round(c.largo), atajos: (c.ramas || []).length }; } catch (e) { mapasInfo[s] = { nombre: fechaDe(s), zona: '', largo: 0, atajos: 0 }; }
+      if (++n % 3 === 0 || !pend.length) { if (tab === 'mapas') pintar(); }
+      setTimeout(paso, 16); };
+    setTimeout(paso, 30);
+  }
+  function cargarTopsMapas(lista) {   // mejores tiempos online de cada mapa, de uno en uno
+    if (ctx.demo || !online.hayServidor() || colaTop) return; const pend = lista.filter((s) => !topMapa[s]); if (!pend.length) return; colaTop = true;
+    const paso = async () => { const s = pend.shift(); if (!s) { colaTop = null; return; }
+      topMapa[s] = { cargando: true }; const r = await online.top(s, 10, perfil.d.id); topMapa[s] = { r }; if (tab === 'mapas') pintar(); paso(); };
+    paso();
+  }
+  function cabMapa(s, k) {
+    const i = mapasInfo[s], rg = reglaTxt(reglaDelDia(s));
+    return { nombre: i ? i.nombre : '…', zona: i ? i.zona : '', rg, hoy: k === 0 };
+  }
+  function pintarMapas() {
+    const sc = $('pantalla').querySelector('.lista.mapas')?.scrollTop || 0, dias = diasMapas(), hoy = dias[0];
+    cargarInfosMapas();
+    if (mapaSel) {
+      const s = mapaSel, k = dias.indexOf(s), c = cabMapa(s, k), rec = recordDe(s), i = mapasInfo[s], tp = topMapa[s], gh = cargarFantasmas(s).filter((g) => g.id !== 'yo');
+      cargarTopsMapas([s, ...dias]);
+      let tabla;
+      if (ctx.demo || !online.hayServidor()) tabla = `<p class="hint">${t('maps_offline')}</p>`;
+      else if (!tp || tp.cargando) tabla = `<p class="hint">${t('rk_loading')}</p>`;
+      else if (!tp.r.ok) tabla = `<p class="hint">${t('rk_error')}</p>`;
+      else {
+        const filas = tp.r.top.map((f) => `<div class="fila ${f.id === perfil.d.id ? 'yo' : ''}"><span class="pos">${MEDALLA[f.rango - 1] || f.rango}</span><span class="av">${avatarDe(f.avatar)}</span><span class="nm">${bandera(f.pais)} ${esc(f.nombre)}</span><b>${fmtTiempo(f.tiempo)}</b></div>`).join('');
+        const yo = tp.r.yo && !tp.r.top.some((f) => f.id === perfil.d.id) ? `<div class="fila yo"><span class="pos">${tp.r.yo.rango}</span><span class="av">🏎️</span><span class="nm">${esc(perfil.d.nombre || t('gh_you'))}</span><b>${fmtTiempo(tp.r.yo.tiempo)}</b></div>` : '';
+        tabla = `<p class="hint">${tp.r.total} ${t('races').toLowerCase()}</p><div class="lista">${filas || '<p class="hint">—</p>'}${yo}</div>`;
+      }
+      const ghs = gh.length ? `<h3 class="it">👻 ${t('gh_title')}</h3><div class="lista">${gh.map((g) => `<div class="fila"><span class="nm">${esc(g.nombre)}</span><b>${fmtTiempo(g.tiempo)}</b></div>`).join('')}</div>` : '';
+      $('pantalla').innerHTML = `<button class="am-ghost mp-b mp-atras" data-mapa-atras="1">← ${t('maps_title')}</button>
+        <div class="mp-cab"><small>${fechaDe(s)}${k === 0 ? ' · ' + t('maps_today') : ''}</small><h2 class="it">${esc(c.nombre)}</h2><p class="hint">${esc(c.zona)}${i && i.largo ? ' · ' + i.largo + ' m' : ''}${i && i.atajos ? ' · ' + i.atajos + ' ' + t('maps_shortcuts') : ''} · ${esc(c.rg.nombre)}</p></div>
+        <div class="mp-tu"><div><small>${t('maps_best')}</small><b>${rec ? fmtTiempo(rec) : '—'}</b></div><button class="am-ghost mp-b grande" data-mapa="${s === hoy ? 0 : s}">▶ ${t('maps_play')}</button></div>
+        ${s === hoy ? '' : `<p class="hint">${t('maps_nocoins')}</p>`}
+        <h3 class="it">🏁 ${t('maps_times')}</h3>${tabla}${ghs}`;
+      return;
+    }
+    cargarTopsMapas(dias);
+    const filas = dias.map((s, k) => {
+      const c = cabMapa(s, k), rec = recordDe(s), tp = topMapa[s], mejor = tp && tp.r && tp.r.ok && tp.r.top[0] ? tp.r.top[0] : null;
+      return `<button class="mp-card ${s === semilla ? 'actual' : ''}" data-mapa-ver="${s}">${!ctx.demo && !mapaJugado(s) ? PUNTO : ''}<span class="mp-fecha"><b>${fechaDe(s).slice(0, 5)}</b>${k === 0 ? `<em>${t('maps_today')}</em>` : ''}</span>
+        <span class="mp-f"><b>${esc(c.nombre)}</b><small>${esc(c.zona)} · ${esc(c.rg.nombre)}</small></span>
+        <span class="mp-r"><small>${t('maps_you')}</small><b>${rec ? fmtTiempo(rec) : '—'}</b>${mejor ? `<small>🥇 ${esc(mejor.nombre)} · ${fmtTiempo(mejor.tiempo)}</small>` : ''}</span></button>`; }).join('');
+    $('pantalla').innerHTML = `<h2 class="it">🗺️ ${t('maps_title')}</h2><p class="hint">${t('maps_hint')}</p><div class="lista mapas">${filas}</div>`;
+    const l = $('pantalla').querySelector('.lista.mapas'); if (l) l.scrollTop = sc;
+  }
+
+  // ---------- FANTASMAS Y AMIGOS ----------
+  const grupos = (id) => id.match(/.{1,4}/g).join(' ');
+  function pintarAmigos() {
+    const am = perfil.d.amigos || [], yo = ctx.mejor(), av = POR_ID[clave('avatar', perfil.d.equipo.avatar)]?.valor || '🏎️';
+    const filasAm = am.map((a) => ({ a, d: amigosDatos[a.id] }));
+    // clasificación de hoy entre tú y tus amigos
+    const tabla = [{ yo: true, nombre: perfil.d.nombre || t('gh_you'), av, tiempo: yo || null }, ...filasAm.map(({ a, d }) => ({ id: a.id, nombre: (d && d.nombre) || a.nombre || '…', av: avatarDe(d && d.avatar, '👤'), tiempo: d ? d.tiempo : null }))]
+      .sort((x, y) => (x.tiempo ?? 1e9) - (y.tiempo ?? 1e9));
+    const clasif = tabla.map((f, i) => `<div class="am-fila ${f.yo ? 'yo' : ''}"><span class="am-pos">${f.tiempo ? ['🥇', '🥈', '🥉'][i] || i + 1 : '·'}</span><span class="am-av">${esc(f.av)}</span><span class="am-nm">${f.id ? `<button class="am-ver" data-jugador="${f.id}">${esc(f.nombre)}</button>` : esc(f.nombre)}${f.yo ? ' <small>(' + t('gh_you') + ')</small>' : ''}</span><b>${f.tiempo ? fmtTiempo(f.tiempo) : t('fr_nodata')}</b>${f.id && f.tiempo ? `<button class="am-btn" data-ghonline="${f.id}" title="${t('gh_title')}">👻</button>` : ''}</div>`).join('');
+    const tarjetas = filasAm.map(({ a, d }) => { const dl = d && yo ? d.tiempo - yo : null;
+      return `<div class="am-card"><div class="am-cab"><button class="am-ver" data-jugador="${a.id}"><span class="am-av grande">${avatarDe(d && d.avatar, '👤')}</span><div><b>${esc((d && d.nombre) || a.nombre || '…')}</b><small>${grupos(a.id).slice(0, 14)}…</small></div><span class="am-ir">›</span></button><button class="am-x" data-delamigo="${a.id}" title="${t('fr_remove')}">✕</button></div>
+        <div class="am-datos"><div><small>${t('fr_today')}</small><b>${d ? fmtTiempo(d.tiempo) : '—'}</b></div><div><small>${t('fr_vs')}</small><b class="${dl === null ? '' : dl < 0 ? 'peor' : 'mejor'}">${dl === null ? '—' : (dl > 0 ? '+' : '−') + Math.abs(dl).toFixed(2)}</b></div></div>
+        ${d ? `<button class="am-ghost" data-ghonline="${a.id}">👻 ${t('fr_race')}</button>` : `<p class="hint">${online.hayServidor() ? t('fr_nodata') : t('fr_offline')}</p>`}</div>`; }).join('');
+    const solicitudes = social.recibidas.length ? `<h3 class="it">🔔 ${t('fr_req_title')}</h3><div class="am-lista">${social.recibidas.map((r) => `<div class="am-fila sol"><span class="am-av">${avatarDe(r.avatar, '👤')}</span><span class="am-nm"><button class="am-ver" data-jugador="${r.id}">${esc(r.nombre)}</button> <small>${t('fr_wants')}</small></span><button class="am-btn ok" data-amistad="aceptar" data-otro="${r.id}">✓ ${t('fr_accept')}</button><button class="am-btn" data-amistad="rechazar" data-otro="${r.id}">✕</button></div>`).join('')}</div>` : '';
+    const lista = cargarFantasmas(semilla), act = activos();
+    const ghosts = lista.map((g) => `<div class="am-fila"><button class="am-btn ${act.includes(g.id) ? 'on' : ''}" data-gh="${esc(g.id)}">👻</button><span class="am-nm">${esc(g.id === 'yo' ? t('gh_you') : g.nombre)}</span><b>${fmtTiempo(g.tiempo)}</b>${g.id === 'yo' ? '' : `<button class="am-x" data-ghdel="${esc(g.id)}">✕</button>`}</div>`).join('');
+    $('pantalla').innerHTML = `<h2 class="it">👥 ${t('fr_title')}</h2><p class="hint">${t('fr_hint')}</p>
+      <div class="am-codigo"><small>${t('fr_my')}</small><div class="cod">${grupos(perfil.d.id)}</div><div class="fila-bk"><button data-accion="fr-copiar">📋 ${t('fr_copy')}</button><button data-accion="fr-compartir">📤 ${t('fr_share')}</button></div></div>
+      <h3 class="it">${t('fr_add')}</h3><div class="am-anadir"><input id="in-amigo" placeholder="${t('fr_ph')}" autocomplete="off" spellcheck="false"><button data-accion="fr-anadir">＋</button></div>
+      ${solicitudes}${am.length ? `<h3 class="it">🏁 ${t('fr_board')}</h3><div class="am-lista">${clasif}</div><h3 class="it">${t('fr_title')}</h3><div class="am-cards">${tarjetas}</div>` : `<div class="am-vacio">👥<p>${t('fr_none')}</p></div>`}
+      ${ctx.demo || online.hayServidor() ? '' : `<p class="hint">${t('fr_offline')}</p>`}
+      <h3 class="it">👻 ${t('gh_title')}</h3><p class="hint">${t('gh_hint')}</p><div class="am-lista">${ghosts || `<p class="hint">${t('gh_none')}</p>`}</div>
+      <div class="fila-bk"><button data-accion="gh-copiar">📋 ${t('gh_share')}</button></div>
+      <textarea id="in-gh" rows="2" placeholder="${t('gh_paste')}" spellcheck="false"></textarea><div class="fila-bk"><button data-accion="gh-anadir">${t('gh_add')}</button></div>`;
+  }
+  async function cargarAmigos() {
+    if (ctx.demo) return;
+    const ids = (perfil.d.amigos || []).map((a) => a.id); if (!ids.length || !online.hayServidor()) return;
+    const r = await online.amigos(semilla, ids); if (!r.ok) return;
+    amigosDatos = {}; for (const a of r.amigos) { amigosDatos[a.id] = a; const p = perfil.d.amigos.find((x) => x.id === a.id); if (p) p.nombre = a.nombre; }
+    perfil.guardar(); if (tab === 'amigos') pintar();
+  }
+  async function fantasmaOnline(id) {
+    if (ctx.demo) { const f = cargarFantasmas(semilla).find((g) => g.id === 'o' + id.slice(0, 10)); if (f) { activar(f.id); toast('👻 ' + f.nombre + ' · ' + fmtTiempo(f.tiempo)); } return; }
+    toast(t('gh_loading'));
+    try {
+      const r = await online.fantasma(semilla, id); if (!r.ok || !r.paquete) { toast(t('gh_fail')); return; }
+      const sim = simularTrayectoria(semilla, decodRep(r.paquete.datos), r.paquete.rec || []); if (!sim.ok) { toast(t('gh_fail')); return; }
+      const c = codificar(sim.pts), gid = 'o' + id.slice(0, 10); ponerFantasma(semilla, { id: gid, nombre: r.nombre || 'Ghost', tiempo: r.tiempo, ...c });
+      activar(gid); toast('👻 ' + t('gh_added', r.nombre || 'Ghost', fmtTiempo(r.tiempo)), 3600);
+    } catch (e) { toast(t('gh_fail')); }
+  }
+  function activar(id) { let a = activos().filter((x) => x !== id); a.unshift(id); ponerActivos(a); ctx.recargarFantasmas(); if (tab === 'ranking' || tab === 'amigos') pintar(); }
+
+  // ---------- PERFIL ----------
+  function pintarPerfil() {
+    const d = perfil.d, p = progresoNivel(d.xp), s = d.stats, av = POR_ID[clave('avatar', d.equipo.avatar)]?.valor || '🏎️';
+    const km = s.km < 10 ? s.km.toFixed(1) : Math.round(s.km), mins = (x) => Math.floor(x / 60) + ' min';
+    const logros = LOGROS.map(l => {
+      const hecho = !!d.logros[l.id], [a, b] = l.prog(d), i = idiomaActual() === 'es' ? 0 : 1;
+      return `<div class="logro ${hecho ? 'ok' : ''}"><span>${hecho ? '🏅' : '🔒'}</span><div><b>${l.n[i]}</b><small>${l.d[i]}</small>${hecho ? '' : `<i><u style="width:${Math.min(100, Math.round(100 * a / b))}%"></u></i>`}</div><em>${MON} ${l.monedas}</em></div>`;
+    }).join('');
+    $('pantalla').innerHTML = `
+      <div class="cab-perfil"><div class="avatar">${av}</div><div class="datos">
+        <input id="in-nombre" maxlength="14" placeholder="${t('name_ph')}" value="${esc(d.nombre)}">
+        <div class="titulo it">${esc(nombreDe(tituloDe(p.nivel)))} · ${t('level')} ${p.nivel}</div>
+        <div class="barra-xp"><u style="width:${Math.round(p.frac * 100)}%"></u></div><small>${p.dentro} / ${p.total} XP</small></div></div>
+      <button class="mc-tarjeta" data-tab="micoche"><span>🚗</span><div><b>${t('my_car')}</b><small>${esc(nombreDe(POR_ID[clave('coche', d.equipo.coche)].n))} · ${t('my_car_see')}</small></div><em>›</em></button>
+      <div class="stats">
+        <div><b>${s.carreras}</b><span>${t('races')}</span></div><div><b>${s.diasJugados}</b><span>${t('days')}</span></div>
+        <div><b>🔥 ${perfil.racha(semilla)}</b><span>${t('streak')}</span></div><div><b>${s.mejorRacha}</b><span>${t('best_streak')}</span></div>
+        <div><b>${km} km</b><span>${t('km')}</span></div><div><b>${mins(s.derrapeSeg)}</b><span>${t('drift_time')}</span></div></div>
+      <h3 class="it">${t('achievements')}</h3><div class="logros">${logros}</div>
+      <div id="cuenta-perfil">${ctx.htmlCuenta ? ctx.htmlCuenta() : ''}</div>
+      <h3 class="it">${t('language')}</h3><div class="cats"><button data-idioma="es" class="${idiomaActual() === 'es' ? 'on' : ''}">Español</button><button data-idioma="en" class="${idiomaActual() === 'en' ? 'on' : ''}">English</button></div>
+      <h3 class="it">${t('backup')}</h3><p class="hint">${t('backup_txt')}</p>
+      <div class="fila-bk"><button data-accion="copiar">${t('copy_code')}</button></div>
+      <textarea id="in-codigo" rows="2" placeholder="${t('paste_code')}">${esc(backupTxt)}</textarea>
+      <div class="fila-bk"><button data-accion="restaurar">${t('restore')}</button><button class="peligro" data-accion="borrar">${t('reset')}</button></div>`;
+  }
+
+  function pintarMiCoche() {
+    const d = perfil.d, e = d.equipo, p = progresoNivel(d.xp), mod = POR_ID[clave('coche', e.coche)];
+    const filas = CATEGORIAS.filter((c) => c.id !== 'coche' && c.id !== 'avatar').map((c) => {
+      const x = POR_ID[clave(c.id, e[c.id])]; if (!x) return '';
+      return `<div class="mc-fila"><span>${esc(nombreDe(c.n))}</span><b>${c.vista === 'color' ? `<i class="sw" style="background:${hex(x.valor)}"></i>` : ''}${esc(nombreDe(x.n))}</b></div>`;
+    }).join('');
+    $('pantalla').innerHTML = `
+      <button class="mc-atras" data-tab="perfil">← ${t('profile')}</button>
+      <h2 class="it">${t('my_car')}</h2>
+      <div class="mc-modelo">${esc(nombreDe(mod.n))}</div>
+      <div class="mc-sub">${t('level')} ${p.nivel} · Nº ${esc(d.numero)}${d.nombre ? ' · ' + esc(d.nombre) : ''}</div>
+      <div class="mc-filas">${filas}</div>
+      <p class="hint">${t('my_car_hint')}</p>
+      <div class="fila-bk"><button data-tab="garaje">🔧 ${t('my_car_change')}</button></div>`;
+  }
+
+  // ---------- control de pantallas ----------
+  function pintar() {
+    pintarNav(); pintarCarrera();
+    const panel = tab !== 'carrera';
+    $('pantalla').classList.toggle('oculto', !panel); $('menu').classList.toggle('oculto', panel || ctx.estado() !== 'menu');
+    document.body.classList.toggle('con-panel', panel && ctx.estado() === 'menu');
+    if (tab === 'garaje') pintarGaraje(); else if (tab === 'ranking') pintarRanking(); else if (tab === 'mapas') pintarMapas(); else if (tab === 'amigos') pintarAmigos(); else if (tab === 'perfil') pintarPerfil(); else if (tab === 'micoche') pintarMiCoche(); else if (tab === 'jugador') pintarJugador();
+    document.body.classList.toggle('vista-coche', tab === 'micoche' || tab === 'jugador');
+    pintarMejor();
+  }
+  function pintarMejor() { const m = ctx.mejor(); if ($('m-mejor')) $('m-mejor').textContent = m ? t('best_you') + '  ' + fmtTiempo(m) : t('no_time'); }
+  function mostrar(nuevo) {
+    if (nuevo === tab) return;
+    tab = nuevo; sel = null; confirmando = null; ui.previa = null; ui.previas = {};
+        ctx.reconstruir(); pintar();
+    if (nuevo === 'ranking') cargarRanking();
+    if (nuevo === 'amigos') { cargarAmigos(); cargarSocial(); }
+  }
+  function refrescar() { pintar(); }
+
+  // ---------- eventos ----------
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.jugador) { abrirJugador(b.dataset.jugador); return; }
+    if (b.dataset.amistad) { const ac = b.dataset.amistad, id = b.dataset.otro; online.amistad(perfil, id, ac).then((r) => { if (r.ok && ac === 'pedir') toast(r.estado === 'aceptada' ? t('fr_now') : t('fr_sent_toast')); else if (r.ok && ac === 'aceptar') toast(t('fr_now')); if (ac === 'quitar') { perfil.d.amigos = perfil.d.amigos.filter((a) => a.id !== id); perfil.guardar(); } cargarSocial(); }); return; }
+    if (b.dataset.tab) { mapaSel = null; mostrar(b.dataset.tab); return; }
+    if (b.dataset.mapaVer) { mapaSel = Number(b.dataset.mapaVer); pintar(); $('pantalla').scrollTop = 0; return; }
+    if (b.dataset.mapaAtras) { mapaSel = null; pintar(); return; }
+    if (b.dataset.mapa !== undefined) { const s = Number(b.dataset.mapa); const q = new URLSearchParams(location.search); q.delete('seed'); q.delete('mapa'); if (s) q.set('mapa', s); const qs = q.toString(); location.href = location.pathname + (qs ? '?' + qs : ''); return; }
+    if (b.dataset.rk) { rkVista = b.dataset.rk; if (rkVista === 'hist') cargarHistorico(); pintar(); return; }
+    if (b.dataset.cat) { cat = b.dataset.cat; sel = null; confirmando = null; ctx.reconstruir(); pintar(); return; }
+    if (b.dataset.idioma) { perfil.ponerIdioma(b.dataset.idioma); ponerIdioma(b.dataset.idioma); ctx.idiomaCambiado(); return; }
+    if (b.dataset.garaje) {
+      const x = POR_ID[clave(cat, b.dataset.garaje)]; sel = { cat, id: x.id }; confirmando = null;
+      if (perfil.tiene(cat, x.id)) { perfil.equipar(cat, x.id); delete ui.previas[cat]; } else { ui.previas[cat] = x.id; ui.previa = { cat, id: x.id }; }
+      ctx.reconstruir(); pintar(); return;
+    }
+    if (b.dataset.oferta) { const of = ofertaDelDia(semilla); cat = of.objeto.cat; sel = { cat, id: of.objeto.id }; confirmando = null; ui.previas[cat] = sel.id; ui.previa = { cat, id: sel.id }; ctx.reconstruir(); pintar(); return; }
+    if (b.dataset.accion === 'equipar' && sel) { perfil.equipar(sel.cat, sel.id); delete ui.previas[sel.cat]; ctx.reconstruir(); pintar(); return; }
+    if (b.dataset.accion === 'comprar' && sel) {
+      const k = sel.cat + sel.id;
+      if (confirmando !== k) { confirmando = k; pintarCompra(); setTimeout(() => { if (confirmando === k) { confirmando = null; pintarCompra(); } }, 3500); return; }
+      const x = POR_ID[clave(sel.cat, sel.id)], r = perfil.comprar(sel.cat, sel.id, precioDe(x));
+      confirmando = null;
+      if (r.ok) { sonido.pip('compra'); perfil.equipar(sel.cat, sel.id); delete ui.previas[sel.cat]; ctx.reconstruir(); toast('✓ ' + nombreDe(x.n)); (r.logros || []).forEach((l, i) => setTimeout(() => toast('🏅 ' + l.n[idiomaActual() === 'es' ? 0 : 1] + '  +' + l.monedas + ' ' + MON, 3200), 900 + i * 1200)); }
+      pintar(); return;
+    }
+    if (b.dataset.gh) { const id = b.dataset.gh; let a = activos(); if (a.includes(id)) a = a.filter((x) => x !== id); else { if (a.length >= 3) { toast(t('gh_max')); return; } a.unshift(id); } ponerActivos(a); ctx.recargarFantasmas(); pintar(); return; }
+    if (b.dataset.ghdel) { quitarFantasma(semilla, b.dataset.ghdel); ponerActivos(activos().filter((x) => x !== b.dataset.ghdel)); ctx.recargarFantasmas(); pintar(); return; }
+    if (b.dataset.ghonline) { fantasmaOnline(b.dataset.ghonline); return; }
+    if (b.dataset.delamigo) { perfil.d.amigos = perfil.d.amigos.filter((a) => a.id !== b.dataset.delamigo); perfil.guardar(); online.amistad(perfil, b.dataset.delamigo, 'quitar').then(cargarSocial); pintar(); return; }
+    if (b.dataset.accion === 'gh-copiar') { const g = cargarFantasmas(semilla).find((x) => x.id === 'yo'); if (!g) { toast(t('gh_none')); return; } const txt = codigoDe(semilla, { ...g, nombre: perfil.d.nombre || 'Driver' }); navigator.clipboard?.writeText(txt).then(() => toast(t('copied')), () => prompt('', txt)); return; }
+    if (b.dataset.accion === 'gh-anadir') { const r = leerCodigo($('in-gh').value); if (!r) { toast(t('gh_bad')); return; } if (r.semilla !== semilla) { toast(t('gh_old')); return; } ponerFantasma(semilla, r.f); activar(r.f.id); toast(t('gh_ok')); return; }
+    if (b.dataset.accion === 'fr-compartir') { const txt = t('fr_msg') + ' ' + perfil.d.id + ' · ' + URL_JUEGO; if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else navigator.clipboard?.writeText(txt).then(() => toast(t('copied')), () => prompt('', txt)); return; }
+    if (b.dataset.accion === 'fr-copiar') { navigator.clipboard?.writeText(perfil.d.id).then(() => toast(t('copied')), () => prompt('', perfil.d.id)); return; }
+    if (b.dataset.accion === 'fr-anadir') { const id = ($('in-amigo').value || '').toLowerCase().replace(/[^0-9a-f]/g, ''); if (!/^[0-9a-f]{24}$/.test(id) || id === perfil.d.id) { toast(t('fr_bad')); return; } online.amistad(perfil, id, 'pedir').then((r) => { toast(r.ok ? (r.estado === 'aceptada' ? t('fr_now') : t('fr_sent_toast')) : t('fr_bad')); cargarSocial(); }); return; }
+    if (b.dataset.accion === 'copiar') { const txt = perfil.exportar(); backupTxt = txt; navigator.clipboard?.writeText(txt).then(() => toast(t('copied')), () => {}); $('in-codigo').value = txt; return; }
+    if (b.dataset.accion === 'restaurar') { const ok = perfil.importar($('in-codigo').value); if (ok) { ponerIdioma(perfil.d.idioma || idiomaActual()); ctx.reconstruir(); ctx.idiomaCambiado(); toast(t('restored')); } else toast(t('bad_code')); return; }
+    if (b.dataset.accion === 'borrar') {
+      if (b.dataset.sure) { perfil.borrar(); ctx.reconstruir(); pintar(); return; }
+      b.dataset.sure = '1'; b.textContent = t('reset_sure'); setTimeout(() => { delete b.dataset.sure; b.textContent = t('reset'); }, 3500); return;
+    }
+    if (b.id === 'f-garaje') { ctx.volverAlMenu(); mostrar('garaje'); return; }
+    if (b.id === 'f-compartir') { compartir(); return; }
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'in-nombre' && !perfil.d.nombre) e.target.value = perfil.nombreSeguro(); });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'in-numero') { perfil.ponerNumero(e.target.value); ctx.reconstruir(); }
+    if (e.target.id === 'in-nombre') perfil.ponerNombre(e.target.value);
+  });
+  perfil.alCambiar(() => { pintarNav(); });
+
+  // ---------- pantalla final ----------
+  function mostrarFin(d) {
+    // d: { tiempo, nuevo, mejor, splits, recomp }
+    const r = d.recomp, i18 = { stage: 'r_stage', streak: 'r_streak', pb: 'r_pb', extra: 'r_extra', oldmap: 'r_oldmap' };
+    const lineas = r.lineas.filter(l => l[1] || l[2]).map(([k, m, x]) => `<div class="rl"><span>${t(i18[k])}</span><b>${m ? '+' + m + ' ' + MON : ''} ${x ? '+' + x + ' XP' : ''}</b></div>`).join('');
+    const logros = r.logros.map(l => `<div class="rl logro-n"><span>🏅 ${l.n[idiomaActual() === 'es' ? 0 : 1]}</span><b>+${l.monedas} ${MON}</b></div>`).join('');
+    const p = progresoNivel(perfil.d.xp);
+    $('f-recomp').innerHTML = `<div class="rt">${t('reward')}</div>${lineas}${logros}${r.subeNivel ? `<div class="subes it">⬆ ${t('level_up')} ${t('level')} ${r.nivel}</div>` : ''}<div class="barra-xp"><u style="width:${Math.round(p.frac * 100)}%"></u></div><small>${t('level')} ${p.nivel} · ${p.dentro} / ${p.total} XP</small>`;
+    $('f-rank').textContent = d.rankTxt || '';
+    pintarNav();
+  }
+  function textoRank(txt) { $('f-rank').textContent = txt; }
+  async function compartir() {
+    const m = ctx.mejor(), txt = t('share_txt', fechaDe(semilla), fmtTiempo(m), URL_JUEGO || location.origin + location.pathname);
+    try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
+    try { await navigator.clipboard.writeText(txt); toast(t('copied')); } catch (e) { prompt('', txt); }
+  }
+
+  ui = Object.assign(ui, { mostrar, refrescar, toast, mostrarFin, textoRank, pintarMejor, pintarNav, panelAbierto: () => tab !== 'carrera', tab: () => tab, categoria: () => cat });
+  return ui;
+}

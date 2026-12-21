@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SIDEWAYS — daily drift racing</title>
+<meta name="description" content="SIDEWAYS: a new drift-racing stage every day, the same for everyone. Beat the clock, build your streak, customize your car. Free, in your browser, on phone or PC.">
+<meta name="claude:search" content="Low-poly 3D drift racing game with a new procedurally generated stage every day, profile, shop, car customization and daily ranking. Play with keyboard or touch buttons.">
+<meta name="theme-color" content="#0b1018">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SIDEWAYS">
+<meta property="og:title" content="SIDEWAYS — daily drift racing">
+<meta property="og:description" content="A new stage every day. Same for everyone. Can you beat the clock?">
+<meta property="og:type" content="website">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/favicon-32.png?v=3" sizes="32x32" type="image/png"><link rel="icon" href="./icons/favicon-64.png?v=3" sizes="64x64" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=3">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./src/ui.css">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:none}
+  html,body{margin:0;height:100%;overflow:hidden;background:#101820;font-family:'Arial Black',Impact,system-ui,sans-serif;color:#fff}
+  #juego,#juego canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .oculto{display:none!important}
+  .it{font-style:italic;font-weight:900;letter-spacing:.5px}
+  /* HUD */
+  #hud{position:fixed;inset:0;pointer-events:none}
+  #mapa{position:absolute;right:max(14px,env(safe-area-inset-right));top:14px;width:150px;height:150px;border-radius:12px;background:rgba(6,10,22,.55);border:1px solid rgba(255,255,255,.18);pointer-events:none}
+  #hud-izq{position:absolute;left:max(22px,env(safe-area-inset-left));top:18px;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+  #dist{font-size:14px;opacity:.9;letter-spacing:1.2px}
+  #hits{font-size:clamp(15px,3vw,22px);font-weight:900;letter-spacing:1.4px;margin-top:4px;color:#ffd23f;transition:transform .12s}
+  #hits.pop{transform:scale(1.35);color:#ff4a3a}
+  #tiempo{font-size:clamp(38px,7vw,64px);line-height:1;font-style:italic;margin-top:2px}
+  #hud-der{position:absolute;right:max(26px,env(safe-area-inset-right));bottom:20px;text-align:right;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+  #vel{font-size:clamp(54px,9vw,92px);line-height:.9;font-style:italic}
+  #kmh{font-size:15px;opacity:.85;margin-left:6px}
+  #vbar{width:190px;height:7px;background:rgba(255,255,255,.22);margin:8px 0 0 auto;border-radius:4px;overflow:hidden}
+  #barra{height:100%;width:0;background:linear-gradient(90deg,#ffd23a,#ff5a1f)}
+  #cuenta{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%);font-size:clamp(90px,22vw,200px);font-style:italic;opacity:0;pointer-events:none;text-shadow:0 6px 0 rgba(0,0,0,.35);transition:none}
+  #cuenta.on{opacity:1}
+  #aviso{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%) scale(.8);font-size:clamp(34px,7vw,60px);font-style:italic;color:#ffd23a;opacity:0;pointer-events:none;text-shadow:0 4px 0 rgba(0,0,0,.4);transition:opacity .15s,transform .15s}
+  #cp{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%) scale(.85);text-align:center;opacity:0;pointer-events:none;text-shadow:0 3px 0 rgba(0,0,0,.45);transition:opacity .2s,transform .2s}
+  #cp.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  #cp .cp1{font-size:clamp(13px,2.4vw,18px);letter-spacing:4px;color:#fff;font-family:system-ui,sans-serif;font-weight:800}
+  #cp .cp2{font-size:clamp(34px,7vw,58px);font-style:italic;line-height:1.05}
+  #cp .cp3{font-size:clamp(13px,2.4vw,17px);color:#fff;opacity:.85;font-family:system-ui,sans-serif;font-weight:700}
+  #cp.mejor .cp2{color:#5dff9a}#cp.peor .cp2{color:#ff6b5a}#cp.nuevo .cp2{color:#ffd23a}
+  #f-splits{font:700 14px system-ui,sans-serif;letter-spacing:1px;margin-top:8px;opacity:.9}
+  #aviso.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  #b-menu{position:fixed;left:50%;transform:translateX(-50%);top:10px;pointer-events:auto;background:rgba(10,12,20,.55);color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:12px;padding:8px 14px;font:800 13px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:.08em;cursor:pointer;backdrop-filter:blur(4px)}
+  #b-menu:active{transform:translateX(-50%) scale(.96)}
+  .tactil #b-menu{padding:7px 11px;font-size:12px}
+  #ayuda{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);font-size:12px;opacity:.75;pointer-events:none;letter-spacing:.5px;text-shadow:0 1px 0 rgba(0,0,0,.5);font-family:system-ui,sans-serif;font-weight:700}
+  .tactil #ayuda{display:none}
+  #fps{position:fixed;right:8px;top:6px;font:12px monospace;opacity:.7}
+  /* menú */
+  #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(22px,5vw,64px);background:linear-gradient(90deg,rgba(8,14,22,.74),rgba(8,14,22,0) 62%)}
+  #m-fecha{color:#ff7a3d;font-size:15px;letter-spacing:2.5px}
+  #m-nombre{font-size:clamp(46px,10vw,118px);line-height:.95;font-style:italic;margin:6px 0 8px;text-transform:uppercase}
+  #m-datos{font-size:14px;opacity:.85;letter-spacing:1px;font-family:system-ui,sans-serif;font-weight:700}
+  #m-mejor{margin-top:16px;font-size:13px;letter-spacing:1.6px;color:#ffd23a}
+  #m-twist{margin-top:14px;display:flex;flex-direction:column;gap:2px;max-width:420px}
+  #m-twist span{font-size:12px;letter-spacing:2px;color:#9fd0ff}
+  #m-regla{font-size:clamp(22px,4vw,30px);color:#ffd23a;font-style:italic}
+  #m-regla-desc{font:600 14px system-ui,sans-serif;opacity:.9;font-style:normal}
+  #regla-hud{font-size:13px;letter-spacing:2px;color:#ffd23a;margin-bottom:4px}
+  #tbar{width:190px;height:9px;background:rgba(255,255,255,.22);margin:7px 0 0 auto;border-radius:5px;overflow:hidden}
+  #turbo{height:100%;width:0;background:#4fc3ff}
+  #turbo.on{background:linear-gradient(90deg,#ff8a1f,#ffe14a)}
+  #turbo.lv1{background:#3aa0ff}
+  #turbo.lv2{background:#ff9a1f}
+  #turbo.lv3{background:#b44dff}
+  #tlabel.listo{color:#ffe14a;opacity:1}
+  #m-tip2{display:none}
+  #m-tip ul{margin:5px 0 0;padding-left:18px;list-style:disc}
+  #m-tip li{margin:2px 0}
+  #m-reloj{position:absolute;right:clamp(22px,5vw,64px);bottom:clamp(22px,5vw,64px);text-align:right;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+  #m-reloj span{display:block;font:700 11px system-ui,sans-serif;letter-spacing:2px;color:#9fd0ff}
+  #m-reloj b{display:block;font-size:clamp(20px,2.6vw,28px);letter-spacing:2px;color:#ffd23a;font-style:italic;font-variant-numeric:tabular-nums}
+  body.con-panel #m-reloj{display:none}
+  #m-tip{margin-top:12px;max-width:430px;font:600 13px/1.4 system-ui,sans-serif;opacity:.9}
+  #tlabel{font-size:10px;letter-spacing:2px;opacity:.8;margin-top:3px}
+  #m-correr{font-style:italic;margin-top:14px;align-self:flex-start;background:#ff4a1c;color:#fff;border:0;font:italic 900 clamp(24px,4vw,34px) 'Arial Black',system-ui,sans-serif;padding:16px 46px 16px 34px;cursor:pointer;clip-path:polygon(0 0,100% 0,94% 100%,0 100%);touch-action:manipulation}
+  #m-correr:hover{background:#ff6a3c}
+  /* fin */
+  #pausa{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,10,16,.62);backdrop-filter:blur(4px);text-align:center}
+  #p-titulo{font:italic 900 54px 'Arial Black',system-ui,sans-serif;letter-spacing:.04em;margin-bottom:18px;text-shadow:0 3px 0 rgba(0,0,0,.4)}
+  .p-botones{display:flex;flex-direction:column;gap:10px;width:min(320px,80vw)}
+  .p-botones button{background:#2b3a52;color:#fff;border:0;font:italic 900 18px 'Arial Black',system-ui,sans-serif;padding:14px 24px;cursor:pointer;touch-action:manipulation}
+  .p-botones button:first-child{background:#ff4a1c;font-size:22px}
+  .p-botones button:hover{filter:brightness(1.15)}
+  #p-tecla{margin-top:16px;font-size:12px;opacity:.55;letter-spacing:.1em}
+  #fin{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,10,16,.55);backdrop-filter:blur(3px);text-align:center}
+  #f-titulo{font-size:15px;letter-spacing:3px;color:#ff7a3d}
+  #f-tiempo{font-size:clamp(60px,14vw,130px);font-style:italic;line-height:1;margin:8px 0}
+  #f-nota{font-size:15px;letter-spacing:2px;opacity:.9;font-family:system-ui,sans-serif;font-weight:800}
+  #f-nota.oro{color:#ffd23a}
+  #f-otra{margin-top:24px;background:#ff4a1c;color:#fff;border:0;font:italic 900 24px 'Arial Black',system-ui,sans-serif;padding:14px 40px;cursor:pointer;touch-action:manipulation}
+  #f-tecla{margin-top:10px;font-size:12px;opacity:.6;font-family:system-ui,sans-serif}
+  /* controles táctiles */
+  #boostfx{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .15s;background:radial-gradient(ellipse at center,transparent 42%,rgba(255,150,30,.42) 100%)}
+  #boostfx.on{opacity:1}
+  body.noche #m-correr{background:linear-gradient(90deg,var(--ac),var(--ac2));text-shadow:0 2px 0 rgba(0,0,0,.35);box-shadow:0 0 28px var(--ac)}
+  body.noche #m-fecha{color:var(--ac)}
+  body.noche #m-nombre{text-shadow:0 0 28px var(--ac),0 4px 0 rgba(0,0,0,.4)}
+  body.noche #m-regla{color:var(--ac2)}
+  body.noche #barra{background:linear-gradient(90deg,var(--ac),var(--ac2))}
+  body.noche #menu{background:linear-gradient(90deg,rgba(4,2,16,.82),rgba(4,2,16,0) 65%)}
+  #tune-btn{position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:5;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.35);font:700 12px system-ui,sans-serif;padding:6px 10px;border-radius:6px;cursor:pointer}
+  #tune{position:fixed;right:10px;top:10px;bottom:10px;width:min(310px,92vw);z-index:6;background:rgba(10,16,26,.9);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:12px;overflow:auto;font:600 12px system-ui,sans-serif;touch-action:pan-y}
+  #tune-tit{font-weight:900;letter-spacing:2px;display:flex;justify-content:space-between;align-items:center}
+  #tune-sub{opacity:.7;margin:4px 0 8px;font-weight:500}
+  #tune label{display:grid;grid-template-columns:1fr 46px;gap:2px 8px;margin:7px 0}
+  #tune label span{grid-column:1/3}
+  #tune input[type=range]{width:100%;touch-action:pan-y}
+  #tune label b{text-align:right;color:#ffd23a}
+  #tune button{background:#2b3a52;color:#fff;border:0;border-radius:6px;padding:7px 10px;font:700 12px system-ui,sans-serif;cursor:pointer}
+  #tune-bot{display:flex;gap:8px;margin-top:10px}
+  #tune-txt{width:100%;margin-top:8px;font:11px monospace}
+  #tactil{display:none}
+  .tactil #tactil{display:block}
+  .tb{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));width:min(22vw,120px);height:min(22vw,120px);border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:clamp(26px,7vw,42px);color:#fff;backdrop-filter:blur(2px)}
+  .tb.on{background:rgba(255,74,28,.55)}
+  #b-izq{left:max(16px,env(safe-area-inset-left))}
+  #b-der{left:calc(max(16px,env(safe-area-inset-left)) + min(22vw,120px) + 14px)}
+  #b-gas{right:max(16px,env(safe-area-inset-right));width:min(26vw,140px);height:min(26vw,140px);font-size:clamp(14px,4vw,22px)}
+  #b-freno{right:calc(max(16px,env(safe-area-inset-right)) + min(17vw,92px) + 10px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + min(26vw,140px) + 14px);width:min(17vw,92px);height:min(17vw,92px);font-size:clamp(11px,3vw,16px)}
+  #b-boost{right:calc(max(16px,env(safe-area-inset-right)) + min(26vw,140px) + 14px);width:min(19vw,100px);height:min(19vw,100px);font-size:clamp(11px,3vw,16px);background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);transition:background .12s,border-color .12s}
+  #b-boost.lista{background:rgba(255,160,30,.5);border-color:rgba(255,200,80,.95)}
+  #b-boost.activo{background:rgba(255,30,30,.72);border-color:rgba(255,120,120,1);box-shadow:0 0 18px rgba(255,40,40,.7)}
+  #b-reiniciar{display:none;position:fixed;left:calc(50% + 78px);top:10px;pointer-events:auto;background:rgba(8,8,16,.7);color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:12px;padding:7px 12px;font:800 15px/1 system-ui,sans-serif;cursor:pointer}
+  .tactil #b-reiniciar{display:block}
+  #b-mano{right:max(16px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + min(26vw,140px) + 14px);width:min(17vw,92px);height:min(17vw,92px);font-size:clamp(11px,3vw,16px)}
+  .tactil #vbar,.tactil #hud-der{bottom:auto;top:calc(14px + 150px + 12px)}   /* debajo del minimapa (150 px; en móviles pequeños movil.css lo cambia) */
+  .tactil #hud-der{max-width:calc(100vw - 28px)}
+</style>
+<link rel="stylesheet" href="./src/racing.css">
+<link rel="stylesheet" href="./src/movil.css">
+</head>
+<body>
+<div id="juego"></div>
+<div id="girar" onclick="document.body.classList.add('sin-girar')"><div class="tel"></div><b data-t="rotate_big">GIRA EL MÓVIL</b><span data-t="rotate_txt"></span></div>
+
+<div id="hud" class="oculto">
+  <div id="hud-izq"><div id="regla-hud" class="it"></div><div id="dist" class="it">—</div><div id="tiempo">0.000</div><div id="hits" class="it">💥 HITS 0</div></div>
+  <canvas id="mapa" width="300" height="300"></canvas>
+  <div id="hud-der"><span id="vel">0</span><span id="kmh" class="it" data-t="kmh">KM/H</span><div id="vbar"><div id="barra"></div></div><div id="tbar"><div id="turbo"></div></div><div id="tlabel" class="it" data-t="drift_boost">DRIFT BOOST</div></div>
+  <div id="ayuda" data-t="help"></div>
+  <button id="b-menu" type="button" data-t="to_menu"></button><button id="b-reiniciar" type="button" aria-label="Restart">↻</button>
+</div>
+<div id="boostfx"></div>
+<div id="cuenta" class="it"></div>
+<div id="aviso" class="it"></div>
+<div id="cp" class="it"><div class="cp1"></div><div class="cp2"></div><div class="cp3"></div></div>
+<div id="fps"></div>
+
+<header id="nav"><div id="logo" class="it">SIDE<b>WAYS</b></div><nav id="tabs"></nav><div id="cartera"></div></header>
+<div id="pantalla" class="oculto"></div>
+<div id="toast"></div>
+
+<div id="menu">
+  <div id="m-fecha" class="it"></div>
+  <div id="m-nombre"></div>
+  <div id="m-datos"></div>
+  <div id="m-twist"><span class="it" data-t="today_twist"></span><b id="m-regla" class="it"></b><i id="m-regla-desc"></i></div>
+  <div id="m-racha"></div>
+  <div id="m-mejor" class="it"></div>
+  <div id="m-tip" data-t="tip"></div>
+  <div id="m-reloj"><span data-t="stage_ends"></span><b id="m-reloj-t">--:--:--</b></div>
+  <div id="m-tip2" data-t="tip_short"></div>
+  <button id="m-correr" data-t="race_now"></button>
+</div>
+
+<div id="pausa" class="oculto">
+  <div id="p-titulo" class="it" data-t="pause"></div>
+  <div class="p-botones">
+    <button id="p-seguir" data-t="resume"></button>
+    <button id="p-reiniciar" class="sec" data-t="restart"></button>
+    <button id="p-sonido" class="sec"></button>
+    <button id="p-garaje" class="sec" data-t="garage"></button>
+    <button id="p-menu" class="sec" data-t="main_menu"></button>
+  </div>
+  <div id="p-tecla">Esc</div>
+</div>
+<div id="fin" class="oculto">
+  <div id="f-titulo" class="it" data-t="stage_done"></div>
+  <div id="f-tiempo"></div>
+  <div id="f-nota"></div>
+  <div id="f-splits"></div>
+  <div id="f-recomp"></div>
+  <div id="f-rank"></div>
+  <div class="f-botones"><button id="f-otra" data-t="again"></button><button id="f-compartir" class="sec" data-t="share"></button><button id="f-garaje" class="sec" data-t="garage"></button></div>
+  <div id="f-tecla">R</div>
+</div>
+
+<button id="tune-btn">⚙ TUNE</button>
+<div id="tune" class="oculto">
+  <div id="tune-tit">TUNING <button id="tune-cerrar">✕</button></div>
+  <div id="tune-sub">Change a slider, drive, repeat (R restarts). Press T to hide.</div>
+  <label class="fxl"><span>Glow effects (turn off if it lags)</span><input type="checkbox" id="fx-chk"></label>
+  <label class="fxl"><span>Glow amount</span><input type="range" id="glow-rng" min="0" max="1.2" step="0.05"></label>
+  <div id="tune-lista"></div>
+  <div id="tune-bot"><button id="tune-reset">RESET</button><button id="tune-copiar">COPY SETTINGS</button></div>
+  <textarea id="tune-txt" class="oculto" rows="3" readonly></textarea>
+</div>
+<div id="tactil">
+  <div id="b-izq" class="tb">◀</div><div id="b-der" class="tb">▶</div>
+  <div id="b-freno" class="tb it" data-t="brake">BRAKE</div><div id="b-mano" class="tb it" data-t="drift">DRIFT</div><div id="b-gas" class="tb it" data-t="gas">GAS</div><div id="b-boost" class="tb it" data-t="boost">BOOST</div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+<script>
+// si algo falla al arrancar, se ve el error en pantalla en vez de quedarse en negro
+(function () { function m(t) { var d = document.getElementById('err-arranque'); if (!d) { d = document.createElement('pre'); d.id = 'err-arranque'; d.style.cssText = 'position:fixed;z-index:99999;left:12px;right:12px;top:12px;max-height:60vh;overflow:auto;background:#300;color:#fff;font:12px monospace;padding:10px;border-radius:8px;white-space:pre-wrap'; document.body.appendChild(d); } d.textContent += t + '\n'; }
+addEventListener('error', function (e) { m('Error: ' + e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')'); }); addEventListener('unhandledrejection', function (e) { m('Error: ' + (e.reason && e.reason.stack || e.reason)); }); })();
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

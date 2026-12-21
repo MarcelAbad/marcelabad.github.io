@@ -1,0 +1,497 @@
+// Generador del circuito del día. Puro (sin three.js): se usa igual en el navegador y en las pruebas de Node.
+// Misma semilla => mismo circuito para todo el mundo.
+
+export function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ruido de valores 2D suave, determinista
+function makeNoise(seed) {
+  const r = mulberry32(seed ^ 0x9e3779b9);
+  const N = 256, perm = new Uint8Array(N), val = new Float32Array(N);
+  for (let i = 0; i < N; i++) { perm[i] = i; val[i] = r(); }
+  for (let i = N - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; const t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
+  const h = (x, y) => val[perm[(perm[x & 255] + y) & 255]];
+  const noise = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  return (x, y) => noise(x, y) * 0.55 + noise(x * 2.1, y * 2.1) * 0.3 + noise(x * 4.3, y * 4.3) * 0.15;
+}
+
+export const NOMBRES = ['Snowmelt', 'Pine Hollow', 'Dusty Ridge', 'Red Canyon', 'Foxglove Pass', 'Low Tide Road', 'Ember Valley',
+  'Cold Spring', 'Switchback', 'Hawk Hill', 'Mossy Mile', 'Thunder Gap', 'Copper Creek', 'Blue Ridge Run', 'Last Light'];
+// nombres que encajan con el paisaje de cada zona
+export const NOMBRES_ZONA = {
+  'Alpine Forest': ['Frostline Pass', 'Snowpine Run', 'Glacier Hollow', 'Whitepine Ridge', 'Cold Spring', 'Avalanche Alley', 'Icicle Bend', 'Blue Ridge Run'],
+  'Pine Valley': ['Pine Hollow', 'Mossy Mile', 'Foxglove Pass', 'Cedar Switchback', 'Green Hollow', 'Birchwood Run', 'Fernbank Road', 'Mistwood Mile'],
+  'Highland Moor': ['Heather Ridge', 'Hawk Hill', 'Windswept Moor', 'Thunder Gap', 'Peat Hollow', 'Gorse Run', 'Grey Crag Road', 'Misty Tor'],
+  'Red Desert Rim': ['Dusty Ridge', 'Red Canyon', 'Ember Valley', 'Copper Creek', 'Sunbaked Mesa', 'Scorpion Pass', 'Rust Gulch', 'Dry Wash Run'],
+  'Coastal Hills': ['Low Tide Road', 'Seagull Switchback', 'Salt Marsh Mile', 'Cliffside Run', 'Driftwood Drive', 'Harbor Hill', 'Last Light', 'Breaker Point']
+};
+export const ZONAS = ['Alpine Forest', 'Pine Valley', 'Highland Moor', 'Red Desert Rim', 'Coastal Hills'];
+
+export const SUPERFICIES = {
+  asphalt: { nombre: 'Asphalt', agarre: 1.0, aLat: 19, gripLat: 9, accel: 1.0 },
+  tierra:  { nombre: 'Dirt', agarre: 0.9, aLat: 17, gripLat: 7.5, accel: 0.96 },
+  gravel:  { nombre: 'Gravel',  agarre: 0.78, aLat: 15, gripLat: 5.5, accel: 0.92 }
+};
+
+export const ANCHO = 5;      // semianchura de la carretera (10 m en total)
+export const CELDA = 4;      // celda de la rejilla de terreno
+
+// semilla de un día: AAAAMMDD. El día nuevo empieza a las 23:00 hora de Madrid (la hora a la que se publican los vídeos del mapa nuevo):
+// la semilla es la fecha de Madrid una hora más tarde. Mismo código en navegador y servidor.
+let _fmtMadrid = null;
+export function semillaDeHoy(d = new Date()) {
+  _fmtMadrid = _fmtMadrid || new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const [y, m, dd] = _fmtMadrid.format(new Date(d.getTime() + 3600000)).split('-').map(Number);
+  return y * 10000 + m * 100 + dd;
+}
+// instante (ms) en que cambia la semilla de hoy (busca el primer cambio en las próximas 26 h)
+export function finDelDia(d = new Date()) {
+  const s0 = semillaDeHoy(d); let lo = d.getTime(), hi = lo + 26 * 3600000;
+  while (hi - lo > 1000) { const mid = Math.floor((lo + hi) / 2); if (semillaDeHoy(new Date(mid)) === s0) lo = mid; else hi = mid; }
+  return hi;
+}
+
+export function crearCircuito(semilla, largo = 1600, estilo = {}) {
+  for (let intento = 0; intento < (estilo.baseLargo ? 600 : 40); intento++) {
+    const t = estilo.baseLargo ? generar(semilla, largo, { ...estilo, cola: intento }) : generar(semilla + intento * 7919, largo, estilo);
+    if (t) { t.semilla = semilla; t.intentos = intento; return t; }
+  }
+  throw new Error('no se pudo generar un circuito valido');
+}
+
+let t_diag = null;
+export function diagAtajos() { return t_diag; }
+function generar(semilla, largo, estilo) {
+  const RMIN = estilo.rmin ?? 48, RR = estilo.rr ?? 150, RECTA0 = estilo.recta0 ?? 25, RECTAR = estilo.rectar ?? 90, SEP = estilo.sep ?? 38;
+  const rnd = mulberry32(semilla);
+  const paso = 2;
+  const SAL = estilo.salida || 0;   // metros de carretera DESPUÉS de la meta (el coche sigue por asfalto al cruzar)
+  const n = Math.floor((largo + SAL) / paso);
+  const NM = n - Math.floor(SAL / paso);   // índice de la meta
+  const noise = makeNoise(semilla);
+
+  // 1) curvatura objetivo por tramos: rectas y curvas de distinta dureza
+  const objetivo = new Float32Array(n);
+  const rectaIni = 60 / paso;
+  // mapa alargado (estilo.baseLargo): los primeros metros son idénticos al mapa corto (estilo.largoOrig); solo cambia la cola.
+  // Una pasada en seco con 'rnd' gasta los mismos números aleatorios que el mapa corto, para que fase1/amp1... (relieve) no cambien.
+  const llenar = (rA, nn, obj, nB, conCola) => {
+    let i = 0, rndL = rA;
+    while (i < nn) {
+      let colaIni = false;
+      if (conCola && i >= nB && rndL === rA) { rndL = mulberry32(semilla * 31 + (estilo.cola || 0) * 977 + 11); colaIni = !!estilo.rectaCola; }
+      let lenRecta = colaIni ? estilo.rectaCola / paso : i === 0 ? rectaIni : ((estilo.rectaLarga && rndL() < estilo.rectaLarga) ? (85 + rndL() * 70) : (RECTA0 + rndL() * RECTAR)) / paso;
+      i += Math.floor(lenRecta);
+      const horquilla = estilo.horquillas && rndL() < estilo.horquillas;
+      const radio = horquilla ? 9 + rndL() * 3 : RMIN + Math.pow(rndL(), 1.4) * RR;            // 48..200 m
+      const angulo = horquilla ? 2.3 + rndL() * 0.7 : (0.4 + rndL() * 1.6) * (rndL() < 0.18 ? 1.3 : 1); // rad
+      const lenCurva = Math.floor((radio * angulo) / paso);
+      const signo = rndL() < 0.5 ? -1 : 1;
+      // a veces una "S": curva seguida de la contraria sin recta
+      const S = rndL() < 0.3;
+      for (let k = 0; k < lenCurva && i + k < nn; k++) obj[i + k] = signo / radio;
+      i += lenCurva;
+      if (S) {
+        const r2 = RMIN + 7 + rndL() * (RR * 0.8), l2 = Math.floor((r2 * (0.3 + rndL() * 1.0)) / paso);
+        for (let k = 0; k < l2 && i + k < nn; k++) obj[i + k] = -signo / r2;
+        i += l2;
+      }
+    }
+  };
+  if (estilo.baseLargo) { const nOrig = Math.floor(estilo.largoOrig / paso); llenar(rnd, nOrig, new Float32Array(nOrig), nOrig, false); llenar(mulberry32(semilla), n, objetivo, Math.floor(estilo.baseLargo / paso), true); }
+  else llenar(rnd, n, objetivo, n, false);
+
+  // 1a) puerto de montaña (estilo.puerto): horquillas cerradas alternas (izq/der) con rectas cortas; la bajada y las barreras se añaden más abajo
+  if (estilo.puerto) {
+    objetivo.fill(0); const rp = mulberry32(semilla * 17 + 3); let i = Math.floor(70 / paso), sg = rp() < 0.5 ? -1 : 1;
+    while (i < NM - 44) {
+      i += Math.floor((14 + rp() * 46) / paso);
+      const q = rp(); let radio, ang;
+      if (q < 0.74) { radio = 12 + rp() * 4; ang = 2.85 + rp() * 0.45; } else if (q < 0.92) { radio = 24 + rp() * 10; ang = 0.9 + rp() * 0.8; } else { radio = 40 + rp() * 20; ang = 0.5 + rp() * 0.5; }
+      const len = Math.floor(radio * ang / paso); for (let k = 0; k < len && i + k < n; k++) objetivo[i + k] = sg / radio;
+      i += len; sg = -sg;
+    }
+  }
+
+  // 1b) cumbres para saltar: una rampa que sube y cae de golpe, siempre en tramos rectos (generador aparte: no altera el resto del mapa)
+  const rs = mulberry32(semilla * 13 + 5), cumbres = [];
+  if (estilo.saltos !== 0) {
+    const nCum = 2 + Math.floor(rs() * 2);
+    for (let intento = 0; intento < 600 && cumbres.length < nCum; intento++) {
+      const desde = estilo.saltoDesde ?? 470, j = Math.floor((desde + rs() * (largo - 100 - desde)) / paso);
+      let recto = true; for (let q = j - 16; q <= j + 6; q++) if (Math.abs(objetivo[q] || 0) > 0) { recto = false; break; }
+      // NORMA: tras el salto (vuelo + aterrizaje, ~110 m) no puede haber curva marcada (radio < 110 m)
+      if (recto) for (let q = j + 7; q <= j + 55; q++) if (Math.abs(objetivo[q] || 0) > 1 / 110) { recto = false; break; }
+      const sj = j * paso, cercaCheck = [1, 2, 3].some((k) => Math.abs(sj - largo * k / 4) < 55);   // ni en los checkpoints ni justo después
+      if (recto && !cercaCheck && cumbres.every((c) => Math.abs(c.j - j) * paso > 130)) cumbres.push({ j, h: 2.6 + rs() * 1.4 });
+    }
+  }
+  const altCumbre = (j) => { let y = 0; for (const c of cumbres) { const d = (j - c.j) * paso; y += d < -26 ? 0 : d < 0 ? c.h * Math.pow((d + 26) / 26, 1.6) : c.h * (1 - Math.pow(Math.min(1, d / 10), 0.75)); } return y; };
+
+  // 2) integrar el rumbo con curvatura suavizada
+  const pts = [];
+  let x = 0, z = 0, rumbo = 0, k = 0;
+  const fase1 = rnd() * 6.28, fase2 = rnd() * 6.28;
+  const amp1 = 3 + rnd() * 3, amp2 = 1 + rnd() * 1.5;
+  for (let j = 0; j < n; j++) {
+    k += (objetivo[j] - k) * Math.min(1, paso / 14);
+    rumbo += k * paso;
+    x += Math.sin(rumbo) * paso;
+    z += Math.cos(rumbo) * paso;
+    const s = j * paso;
+    const y = (amp1 * (Math.sin(s / 190 + fase1) - Math.sin(fase1)) + amp2 * (Math.sin(s / 110 + fase2) - Math.sin(fase2))) * smooth(0, 60, s) * (estilo.puerto ? 0.15 : 1) + altCumbre(j) - (estilo.bajada || 0) * s;   // bajada: pendiente media (0.1 = 10 %)
+    pts.push({ x, z, y, rumbo, k, s, ds: paso });
+  }
+  // el primer punto debe estar en el origen apuntando a +Z
+  pts.unshift({ x: 0, z: 0, y: 0, rumbo: 0, k: 0, s: -paso, ds: paso });
+  pts.forEach((p, idx) => { p.s = (idx - 1) * paso; });
+  const N = pts.length;
+
+  // 3) descartar si se cruza consigo mismo o pasa demasiado cerca
+  const minSep = SEP;
+  for (let a = 0; a < N; a += 2) {
+    for (let b = a + 45; b < N; b += 2) {
+      const dx = pts[a].x - pts[b].x, dz = pts[a].z - pts[b].z;
+      if (dx * dx + dz * dz < minSep * minSep) return null;
+    }
+  }
+
+  // 3a) tramos más anchos (estilo.ancho = [[desde, hasta, extra]]): suavizados a la entrada y a la salida
+  if (estilo.ancho) for (const p of pts) { let ex = 0; for (const [a, b, e] of estilo.ancho) ex = Math.max(ex, e * smooth(a, a + 30, p.s) * (1 - smooth(b - 30, b, p.s))); if (ex > 0.05) p.w = ANCHO + ex; }
+
+  // 3b) atajos: tramos de tierra, estrechos y más cortos que el camino principal
+  const ramaPts = [], ramas = [];
+  if (estilo.atajos) {
+    const CLEAR = estilo.puerto ? 10 : 11, W_ATAJO = estilo.puerto ? 5.4 : 4.6, GMAX = estilo.puerto ? 0.5 : 0.6, KMAX = estilo.puerto ? 1 / 40 : 1 / 27, cand = [], diag = { par: 0, ahorro: 0, curva: 0, hueco: 0 };
+    t_diag = diag;
+    for (let a = estilo.puerto ? 55 : 12; a < NM - 60; a += 3) {
+      for (let b = a + 45; b < Math.min(NM - 12, a + 190); b += 3) {
+        const pa = pts[a], pb = pts[b], D = Math.hypot(pb.x - pa.x, pb.z - pa.z), camino = (b - a) * paso;
+        if (D < 28 || D > 120 || camino / D < 1.6) continue;
+        diag.par++;
+        // tangentes giradas hacia la cuerda para separarse rápido del camino principal
+        const ang = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+        const giro = (r) => { let d = ang - r; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return r + Math.max(-GMAX, Math.min(GMAX, d * 0.9)); };
+        const r0 = giro(pa.rumbo), r1 = giro(pb.rumbo), T = D * 1.1;
+        const m0x = Math.sin(r0) * T, m0z = Math.cos(r0) * T, m1x = Math.sin(r1) * T, m1z = Math.cos(r1) * T;
+        const muestras = [];
+        let largoR = 0, px = pa.x, pz = pa.z, ok = true;
+        const M = Math.max(12, Math.round(D / 2.5));
+        for (let q = 0; q <= M; q++) {
+          const u = q / M, h00 = 2 * u * u * u - 3 * u * u + 1, h10 = u * u * u - 2 * u * u + u, h01 = -2 * u * u * u + 3 * u * u, h11 = u * u * u - u * u;
+          const x = h00 * pa.x + h10 * m0x + h01 * pb.x + h11 * m1x, z = h00 * pa.z + h10 * m0z + h01 * pb.z + h11 * m1z;
+          if (q) largoR += Math.hypot(x - px, z - pz);
+          px = x; pz = z; muestras.push({ x, z });
+        }
+        if (camino - largoR < 50 || camino - largoR > 160 || camino / largoR < 1.4) continue;
+        diag.ahorro++;
+        // curvatura máxima razonable (radio mínimo ~14 m) y separación del camino principal
+        for (let q = 1; q < M && ok; q++) {
+          const a1 = Math.atan2(muestras[q].x - muestras[q - 1].x, muestras[q].z - muestras[q - 1].z), a2 = Math.atan2(muestras[q + 1].x - muestras[q].x, muestras[q + 1].z - muestras[q].z);
+          let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+          const seg = Math.hypot(muestras[q + 1].x - muestras[q].x, muestras[q + 1].z - muestras[q].z) || 1;
+          if (Math.abs(d) / seg > KMAX) ok = false;
+        }
+        if (ok) diag.curva++;
+        for (let q = 0; q <= M && ok; q++) {
+          const enLosBordes = q * (largoR / M) < 30 || (M - q) * (largoR / M) < 30;
+          if (enLosBordes) continue;
+          for (let j = 0; j < N; j += 2) { if (Math.abs(j - a) < 16 || Math.abs(j - b) < 16) continue; const dx = muestras[q].x - pts[j].x, dz = muestras[q].z - pts[j].z; if (dx * dx + dz * dz < CLEAR * CLEAR) { ok = false; break; } }
+        }
+        if (ok) diag.hueco++;
+        if (ok) cand.push({ a, b, largoR, ahorro: camino - largoR, muestras, M, pen: estilo.puerto ? (Math.abs(pts[a].k) + Math.abs(pts[b].k)) * 2400 : 0 });   // en el puerto se prefieren entradas y salidas en tramos casi rectos
+      }
+    }
+    cand.sort((p, q) => Math.abs(p.ahorro - (estilo.puerto ? 70 : 100)) + p.pen - Math.abs(q.ahorro - (estilo.puerto ? 70 : 100)) - q.pen);
+    const elegidos = [];
+    for (const c of cand) {
+      if (elegidos.length >= (estilo.atajos | 0)) break;
+      if (elegidos.some(e => !(c.b + 20 < e.a || c.a - 20 > e.b))) continue;
+      elegidos.push(c);
+    }
+    elegidos.sort((p, q) => p.a - q.a);
+    elegidos.forEach((c, id) => {
+      const pa = pts[c.a], pb = pts[c.b], lista = [];
+      let acum = 0;
+      for (let q = 0; q <= c.M; q++) {
+        if (q) acum += Math.hypot(c.muestras[q].x - c.muestras[q - 1].x, c.muestras[q].z - c.muestras[q - 1].z);
+        const u = acum / c.largoR, qn = Math.min(c.M, q + 1), qp = Math.max(0, q - 1);
+        const rumbo = Math.atan2(c.muestras[qn].x - c.muestras[qp].x, c.muestras[qn].z - c.muestras[qp].z);
+        const e = u * u * (3 - 2 * u);   // altura: suave entre la de A y la de B
+        let yq = pa.y + (pb.y - pa.y) * e;
+        if (estilo.puerto) {
+          const ga = (pts[c.a + 1].y - pa.y) / paso, gb = (pb.y - pts[c.b - 1].y) / paso, L = c.largoR, u2 = u * u, u3 = u2 * u;
+          const yH = (2 * u3 - 3 * u2 + 1) * pa.y + (u3 - 2 * u2 + u) * ga * L + (-2 * u3 + 3 * u2) * pb.y + (u3 - u2) * gb * L;
+          const yR = (x, z, j0, j1) => { let bj = j0, bd = 1e18; for (let j = Math.max(0, j0); j <= Math.min(pts.length - 2, j1); j++) { const d = (x - pts[j].x) ** 2 + (z - pts[j].z) ** 2; if (d < bd) { bd = d; bj = j; } } const p = pts[bj], p1 = pts[bj + 1], al = (x - p.x) * Math.sin(p.rumbo) + (z - p.z) * Math.cos(p.rumbo); return p.y + (p1.y - p.y) * Math.max(-1, Math.min(1, al / paso)); };   // altura de la carretera principal justo al lado (la más cercana en planta)
+          const m0 = 1 - smooth(0, 44, acum), m1 = 1 - smooth(0, 44, L - acum);
+          yq = yH + (yR(c.muestras[q].x, c.muestras[q].z, c.a - 6, c.a + 45) - yH) * m0 + (yR(c.muestras[q].x, c.muestras[q].z, c.b - 45, c.b + 6) - yH) * m1;   // junto a la carretera principal la tierra va a su altura (sin escalones donde se solapan)
+          // proximidad lateral: allí donde la cinta se acerca a la carretera (el atajo se funde con ella en diagonal y los bordes se solapan) su altura
+          // se iguala a la del asfalto; si no, queda una cuña de tierra de hasta 1,3 m sobre la mitad del asfalto y el coche despega al cruzarla.
+          // Solo cuenta el tramo de carretera a una altura parecida (el atajo cruza otras horquillas más arriba o más abajo).
+          { const x0 = c.muestras[q].x, z0 = c.muestras[q].z; let bj = -1, bd = 1e18;
+            for (let j = Math.max(0, c.a - 8); j <= Math.min(pts.length - 2, c.b + 8); j++) {
+              if (Math.abs(pts[j].y - yq) > 2.2) continue;   // otra pata de la horquilla, a distinta altura
+              const d = Math.hypot(x0 - pts[j].x, z0 - pts[j].z); if (d < bd) { bd = d; bj = j; } }
+            if (bj >= 0) { const p = pts[bj], p1 = pts[bj + 1], al = (x0 - p.x) * Math.sin(p.rumbo) + (z0 - p.z) * Math.cos(p.rumbo), yRoad = p.y + (p1.y - p.y) * Math.max(-1, Math.min(1, al / paso));
+              const bm = (1 - smooth(ANCHO + 1, ANCHO + W_ATAJO + 5, bd)) * (1 - smooth(1.2, 2.2, Math.abs(yRoad - yq))); yq += (yRoad - yq) * bm; } }   // el peso baja suave con la distancia y con la diferencia de altura
+        }   // puerto: sale y llega con la pendiente de la carretera (si no, la tierra queda por encima)
+        lista.push({ x: c.muestras[q].x, z: c.muestras[q].z, y: yq, rumbo, k: 0, s: pa.s + u * (pb.s - pa.s), dist: acum, sk: (pb.s - pa.s) / c.largoR, w: W_ATAJO, sup: 'tierra', rama: id, iMain: Math.round(c.a + u * (c.b - c.a)), ds: 2.5 });
+      }
+      lista.forEach((p, q) => { p.ds = q < lista.length - 1 ? Math.hypot(lista[q + 1].x - p.x, lista[q + 1].z - p.z) : 2.5; });
+      ramas.push({ id, a: c.a, b: c.b, sA: pa.s, sB: pb.s, largo: c.largoR, ahorro: c.ahorro, pts: lista });
+    });
+  }
+
+  // 4) caja y hash espacial
+  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+  const margen = 160;
+  minX -= margen; maxX += margen; minZ -= margen; maxZ += margen;
+  const HC = 20;
+  const hash = new Map();
+  const clave = (cx, cz) => cx * 73856093 ^ cz * 19349663;
+  const todos = pts.slice();
+  for (const r of ramas) { r.ini = todos.length; for (const p of r.pts) todos.push(p); for (const p of r.pts) { minX = Math.min(minX, p.x - margen); maxX = Math.max(maxX, p.x + margen); minZ = Math.min(minZ, p.z - margen); maxZ = Math.max(maxZ, p.z + margen); } }
+  const nTodos = todos.length;
+  todos.forEach((p, idx) => {
+    const kk = clave(Math.floor(p.x / HC), Math.floor(p.z / HC));
+    let l = hash.get(kk); if (!l) { l = []; hash.set(kk, l); } l.push(idx);
+  });
+
+  const t = { cumbres: cumbres.map((c) => ({ s: c.j * paso, h: c.h })), pts, todos, ramas, N, paso, largo: (N - 2) * paso - SAL, semilla, minX, maxX, minZ, maxZ, noise, hash, HC };
+
+  // cercano: punto de la línea central más próximo (con proyección y distancia con signo)
+  t.cercano = function (px, pz, pista = -1, ventana = 40) {
+    let mejor = -1, md = 1e18;
+    const probar = (idx) => {
+      const p = todos[idx]; const dx = px - p.x, dz = pz - p.z; const d = dx * dx + dz * dz;
+      if (d < md) { md = d; mejor = idx; }
+    };
+    if (pista >= 0) {
+      const base = pista >= N ? todos[Math.min(nTodos - 1, pista)].iMain : pista;
+      for (let q = Math.max(0, base - ventana); q <= Math.min(N - 1, base + ventana); q++) probar(q);
+      for (let q = N; q < nTodos; q++) probar(q);
+      if (mejor < 0 || md > 60 * 60) { mejor = -1; md = 1e18; }
+    }
+    if (mejor < 0) {
+      const cx = Math.floor(px / HC), cz = Math.floor(pz / HC);
+      for (let r = 1; r <= 4 && mejor < 0; r++)
+        for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+          const l = hash.get(clave(cx + a, cz + b)); if (l) for (const idx of l) probar(idx);
+        }
+      if (mejor < 0) { for (let q = 0; q < nTodos; q++) probar(q); }
+    }
+    const p = todos[mejor];
+    // signo: positivo a la derecha de la dirección de marcha
+    const rx = Math.cos(p.rumbo), rz = -Math.sin(p.rumbo);
+    const lat = (px - p.x) * rx + (pz - p.z) * rz;
+    const along = (px - p.x) * Math.sin(p.rumbo) + (pz - p.z) * Math.cos(p.rumbo);
+    return { i: mejor, d: Math.sqrt(md), lat, s: p.s + along * (p.sk || 1), p, along };
+  };
+
+  // 5) rejilla de alturas del terreno (se mezcla la altura de la carretera con colinas)
+  const ancho = Math.ceil((maxX - minX) / CELDA) + 1, alto = Math.ceil((maxZ - minZ) / CELDA) + 1;
+  const alt = new Float32Array(ancho * alto);
+  const pI = pts[1], pF = pts[N - 1], yIni = pI.y, zIni = pI.z, pendPlano = (pF.y - pI.y) / ((pF.z - pI.z) || 1);
+  const colinas = (wx, wz) => 16 * (noise(wx / 210, wz / 210) - 0.35) + 6 * (noise(wx / 60 + 40, wz / 60 + 40) - 0.5);
+  const cañon = ZONAS[Math.floor(mulberry32(semilla + 5)() * ZONAS.length)] === 'Red Desert Rim';   // zona de desierto: paredes de cañón escalonadas a los lados
+  for (let gz = 0; gz < alto; gz++) {
+    for (let gx = 0; gx < ancho; gx++) {
+      const wx = minX + gx * CELDA, wz = minZ + gz * CELDA;
+      const cx = Math.floor(wx / HC), cz = Math.floor(wz / HC);
+      let dmin = 1e18;
+      const cand = [];
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+        const l = hash.get(clave(cx + a, cz + b)); if (!l) continue;
+        for (const idx of l) { const p = todos[idx]; const dx = wx - p.x, dz = wz - p.z; const d = dx * dx + dz * dz; if (d < dmin) dmin = d; cand.push([d, p.y]); }
+      }
+      let h = colinas(wx, wz);
+      if (cand.length) {
+        const d0 = Math.sqrt(dmin);
+        let sw = 0, sy = 0;
+        for (const [d, y] of cand) { if (d < (d0 + 6) * (d0 + 6)) { const w = 1 / (1 + (Math.sqrt(d) - d0)); sw += w; sy += w * y; } }
+        const yRoad = sy / sw;
+        const w = smooth(ANCHO + 2, 46, d0);
+        h = yRoad * (1 - w) + h * w;
+        if (cañon) {   // tres terrazas de roca a 20-60 m de la carretera, con la distancia ondulada para que no sea un muro recto
+          const de = d0 + 18 * (noise(wx / 80 + 21, wz / 80 + 9) - 0.5);
+          h += 9 * smooth(22, 32, de) + 8 * smooth(38, 47, de) + 10 * smooth(54, 63, de);
+        }
+      }
+      if (estilo.puerto) { const mej = new Map(); for (let q = 0; q < todos.length; q++) { const p = todos[q], dx = wx - p.x, dz = wz - p.z, d2 = dx * dx + dz * dz, k = p.rama ?? -1, m = mej.get(k); if (!m || d2 < m.d2) mej.set(k, { d2, q }); }
+        let sw2 = 0, sy2 = 0, c0 = { d: 1e9 }; for (const { d2, q } of mej.values()) { const p = todos[q], p1 = todos[q + 1], d = Math.sqrt(d2), al = (wx - p.x) * Math.sin(p.rumbo) + (wz - p.z) * Math.cos(p.rumbo), yq = (p1 && p1.rama === p.rama) ? p.y + (p1.y - p.y) * Math.max(-1, Math.min(1, al / p.ds)) : p.y, ww = 1 / Math.pow(Math.max(d - (p.w || ANCHO), 0) + 1, 4); sw2 += ww; sy2 += ww * yq; if (d < c0.d) c0 = { d }; }
+        const yN = sy2 / sw2, w2 = smooth(ANCHO + 2, 60, c0.d), plano = yIni + (wz - zIni) * pendPlano; h = yN * (1 - w2) + (plano + colinas(wx, wz) * 0.9) * w2; }   // la ladera de la montaña: un plano inclinado cuesta abajo a lo largo de la marcha   // montaña: el terreno acompaña a la carretera cuesta abajo
+      alt[gz * ancho + gx] = h;
+    }
+  }
+  t.rej = { ancho, alto, alt };
+  { let mn = 1e9; for (let i = 0; i < alt.length; i++) if (alt[i] < mn) mn = alt[i]; for (const p of todos) if (p.y < mn) mn = p.y; t.nivelFondo = mn - 1.5; }   // el suelo lejano va SIEMPRE por debajo de todo (antes estaba fijo en -6 y tapaba la carretera en los valles)
+  t.alturaTerreno = function (wx, wz) {
+    const fx = (wx - minX) / CELDA, fz = (wz - minZ) / CELDA;
+    if (fx < 0 || fz < 0 || fx >= ancho - 1 || fz >= alto - 1) return 0;
+    const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+    const a = alt[iz * ancho + ix], b = alt[iz * ancho + ix + 1], c = alt[(iz + 1) * ancho + ix], d = alt[(iz + 1) * ancho + ix + 1];
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  // altura del VÉRTICE de la malla visible del terreno: nunca por encima del perfil de la carretera cercana y hundido 30 cm bajo ella,
+  // así el terreno no puede tapar el asfalto (en cumbres y cambios de rasante el promedio de alturas lo subía por encima).
+  t.alturaMalla = function (gx, gz) {
+    const wx = minX + gx * CELDA, wz = minZ + gz * CELDA, R = ANCHO + 5;
+    let y = alt[gz * ancho + gx], dmin = 1e9;
+    const cx = Math.floor(wx / HC), cz = Math.floor(wz / HC), mejores = new Map();   // el punto más cercano de CADA tramo (carretera y atajos): en las uniones hay varios
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const l = hash.get(clave(cx + a, cz + b)); if (!l) continue;
+      for (const idx of l) { const p = todos[idx], d = Math.hypot(wx - p.x, wz - p.z); if (d >= R) continue; const k = p.rama ?? -1, m = mejores.get(k); if (!m || d < m.d) mejores.set(k, { idx, d }); }
+    }
+    for (const { idx, d } of mejores.values()) {
+      const p0 = todos[idx], p1 = todos[idx + 1];
+      const along = (wx - p0.x) * Math.sin(p0.rumbo) + (wz - p0.z) * Math.cos(p0.rumbo);
+      const yr = (p1 && p1.rama === p0.rama) ? p0.y + (p1.y - p0.y) * Math.max(0, Math.min(1, along / p0.ds)) : p0.y;
+      y = Math.min(y, yr); if (d < dmin) dmin = d;
+    }
+    return y - 0.35 * (1 - smooth(ANCHO + 2.2, ANCHO + 5, dmin));
+  };
+  // altura del suelo para el coche: sobre la carretera sigue su perfil; fuera, el terreno
+  // altura de la cinta de tierra de un atajo justo en ese punto (o null si no está sobre ella): la que se ve dibujada
+  t.alturaRama = function (wx, wz) {
+    let mejor = null;
+    for (const r of ramas) {
+      const P = r.pts; let bq = -1, bd = 1e18;
+      for (let q = 0; q < P.length; q++) { const dx = wx - P[q].x, dz = wz - P[q].z, d = dx * dx + dz * dz; if (d < bd) { bd = d; bq = q; } }
+      if (bd > 14 * 14) continue;
+      const p = P[bq], al = (wx - p.x) * Math.sin(p.rumbo) + (wz - p.z) * Math.cos(p.rumbo), lat = (wx - p.x) * Math.cos(p.rumbo) - (wz - p.z) * Math.sin(p.rumbo);
+      if (Math.abs(lat) > p.w + 0.5) continue;
+      if ((bq === P.length - 1 && al > 0) || (bq === 0 && al < 0)) continue;   // pasado el final (o antes del inicio) la cinta ya no existe: no alargar su última altura sobre la carretera (saltaba 1,5 m)
+      let y = p.y;
+      if (al > 0 && bq < P.length - 1) y = p.y + (P[bq + 1].y - p.y) * Math.min(1, al / p.ds);
+      else if (al < 0 && bq > 0) y = p.y + (p.y - P[bq - 1].y) * Math.max(-1, al / P[bq - 1].ds);
+      if (mejor === null || y > mejor) mejor = y;
+    }
+    return mejor === null ? null : mejor + 0.12;
+  };
+  t.alturaSuelo = function (wx, wz, pista = -1) {
+    const yR = ramas.length ? t.alturaRama(wx, wz) : null, y0 = t.alturaSueloBase(wx, wz, pista);
+    if (yR === null || yR <= y0) return y0;
+    // el atajo corre en paralelo a la carretera (hasta 1,8 m más alto) y sus bordes se solapan: si lo más cercano es el centro de la
+    // CARRETERA y se está sobre su asfalto, la tierra de al lado no cuenta (si no, el borde del asfalto "salta" hasta 1,8 m)
+    const c = t.cercano(wx, wz, pista);
+    if (c.p.rama === undefined && Math.abs(c.lat) <= (c.p.w || ANCHO)) return y0;
+    return yR;   // si la tierra se ve por encima de la carretera cercana, el coche va sobre la tierra (no por debajo)
+  };
+  t.alturaSueloBase = function (wx, wz, pista = -1) {
+    const c = t.cercano(wx, wz, pista);
+    if (Math.abs(c.lat) < (c.p.w || ANCHO) + 0.5) {
+      const p0 = c.p, p1 = todos[c.i + 1];
+      if (!p1 || p1.rama !== p0.rama) return c.along > p0.ds * 0.5 ? Math.max(p0.y + 0.12, t.alturaTerreno(wx, wz)) : p0.y + 0.12;
+      const f = Math.max(0, Math.min(1, c.along / p0.ds));
+      if (t.puerto && c.along < 0) { const pm = todos[c.i - 1]; if (pm && pm.rama === p0.rama) return pm.y + (p0.y - pm.y) * Math.max(0, 1 + c.along / pm.ds) + 0.12; }   // puerto: con pendiente fuerte, interpolar también hacia atrás (si no, el suelo hace escalones)
+      return p0.y + (p1.y - p0.y) * f + 0.12;
+    }
+    return t.alturaTerreno(wx, wz);
+  };
+
+  // 6) objetos del escenario: árboles, rocas, banderas
+  const r2 = mulberry32(semilla * 31 + 7);
+  const arboles = [], rocas = [], banderas = [];
+  const celda = 9;
+  for (let wz = minZ; wz < maxZ; wz += celda) {
+    for (let wx = minX; wx < maxX; wx += celda) {
+      const px = wx + r2() * celda, pz = wz + r2() * celda;
+      const c = t.cercano(px, pz);
+      if (c.d < Math.max(ANCHO, c.p.w || 0) + 4.5 || c.d > 230) continue;
+      // bosque por zonas: ruido de densidad
+      const dens = noise(px / 90 + 11, pz / 90 + 5);
+      const cerca = smooth(ANCHO + 4, 60, c.d);
+      const prob = (0.25 + 0.75 * dens) * (0.55 + 0.45 * (1 - cerca)) ;
+      if (r2() < prob * 0.95) {
+        arboles.push({ x: px, z: pz, y: t.alturaTerreno(px, pz), e: 0.8 + r2() * 1.1, r: r2() });
+      } else if (r2() < 0.07) {
+        rocas.push({ x: px, z: pz, y: t.alturaTerreno(px, pz), e: 0.8 + r2() * 2.2, r: r2() * 6.28 });
+      }
+    }
+  }
+  // banderas en el exterior de las curvas cerradas
+  let ultima = -100;
+  for (let j = 3; j < N - 3; j += 2) {
+    const p = pts[j];
+    if (Math.abs(p.k) > 1 / 140 && p.s - ultima > 16) {
+      const lado = p.k > 0 ? -1 : 1; // exterior de la curva
+      const rx = Math.cos(p.rumbo) * lado, rz = -Math.sin(p.rumbo) * lado;
+      const bx = p.x + rx * (ANCHO + 2.4), bz = p.z + rz * (ANCHO + 2.4);
+      banderas.push({ x: bx, z: bz, y: t.alturaTerreno(bx, bz), rumbo: p.rumbo, lado, color: banderas.length % 2 });
+      ultima = p.s;
+    }
+  }
+  // quitar árboles que chocan con banderas o con la carretera
+  // la zona de llegada (gradas, podio, público) queda despejada: sin árboles, rocas ni banderas de curva
+  const FM = pts[Math.min(pts.length - 1, Math.round(t.largo / paso) + 1)];
+  { const rp = []; for (const r of ramas) for (let q = 0; q < r.pts.length; q += 2) rp.push(r.pts[q]); t.enRama = (x, z, r = 16) => { for (const q of rp) { const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz < r * r) return true; } return false; }; }
+  t.enMeta = (x, z, margen = 0) => { const dx = x - FM.x, dz = z - FM.z, a = dx * Math.sin(FM.rumbo) + dz * Math.cos(FM.rumbo), l = dx * Math.cos(FM.rumbo) - dz * Math.sin(FM.rumbo); return a > -28 - margen && a < 30 + margen && Math.abs(l) < 34 + margen; };
+  { const fuera = (o) => !t.enMeta(o.x, o.z) && !(estilo.puerto && t.enRama(o.x, o.z, 18)); const A = arboles.filter(fuera), R = rocas.filter(fuera), B = banderas.filter(fuera); arboles.length = 0; arboles.push(...A); rocas.length = 0; rocas.push(...R); banderas.length = 0; banderas.push(...B); }
+  t.arboles = arboles; t.rocas = rocas; t.banderas = banderas;
+
+  // hash de colisión de árboles y rocas
+  const HC2 = 12, hc = new Map();
+  const ck = (cx, cz) => cx * 92837111 ^ cz * 689287499;
+  const addC = (o, rad, b) => {
+    const kk = ck(Math.floor(o.x / HC2), Math.floor(o.z / HC2));
+    let l = hc.get(kk); if (!l) { l = []; hc.set(kk, l); } l.push({ x: o.x, z: o.z, r: rad, b });
+  };
+  arboles.forEach(o => addC(o, 0.55 + 0.25 * o.e));
+  rocas.forEach(o => addC(o, 0.9 * o.e));
+  t.colisiones = function (px, pz, rad) {
+    const out = [];
+    const cx = Math.floor(px / HC2), cz = Math.floor(pz / HC2);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const l = hc.get(ck(cx + a, cz + b)); if (!l) continue;
+      for (const o of l) { const dx = px - o.x, dz = pz - o.z, rr = rad + o.r; if (dx * dx + dz * dz < rr * rr) out.push(o); }
+    }
+    return out;
+  };
+
+  t.zona = estilo.zona || ZONAS[Math.floor(mulberry32(semilla + 5)() * ZONAS.length)];
+  t.bajada = estilo.bajada || 0; t.puerto = !!estilo.puerto;
+  // barreras (estilo.barreras): guardarraíl continuo a ambos lados, hecho de círculos de colisión (como árboles y rocas) + polilíneas para dibujarlo
+  t.barreraLineas = [];
+  if (estilo.barreras) {
+    const OFF = ANCHO + 1.9, RAD = 0.9, sMax = t.largo + SAL;
+    const rp = []; for (const r of ramas) for (let q = 0; q < r.pts.length; q += 2) rp.push(r.pts[q]);   // los atajos abren hueco en la barrera
+    const enRama = (x, z) => { for (const q of rp) { const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz < 144) return true; } return false; };
+    const offP = (p) => Math.max(ANCHO, p.w || 0) + 1.9;
+    { const p0 = pts[1], fx = Math.sin(p0.rumbo), fz = Math.cos(p0.rumbo), rx = Math.cos(p0.rumbo), rz = -Math.sin(p0.rumbo);   // por detrás de la salida: laterales y un fondo, para que nadie salga marcha atrás
+      for (let d = 0.5; d <= 14; d += 0.9) for (const sg of [-1, 1]) addC({ x: p0.x - fx * d + rx * sg * OFF, z: p0.z - fz * d + rz * sg * OFF }, RAD, 1);
+      for (let u = -OFF; u <= OFF; u += 0.9) addC({ x: p0.x - fx * 14 + rx * u, z: p0.z - fz * 14 + rz * u }, RAD, 1); }
+    for (const sg of [-1, 1]) {
+      const linea = []; let prev = null;
+      for (let j = 1; j < N - 1; j++) {
+        const p = pts[j], q = pts[j + 1]; if (p.s < 0 || p.s > sMax) { prev = null; continue; }
+        const oA = offP(p), oB = offP(q), A = { x: p.x + Math.cos(p.rumbo) * sg * oA, z: p.z - Math.sin(p.rumbo) * sg * oA }, B = { x: q.x + Math.cos(q.rumbo) * sg * oB, z: q.z - Math.sin(q.rumbo) * sg * oB };
+        if (enRama(A.x, A.z)) { prev = null; continue; }
+        const dd = Math.hypot(B.x - A.x, B.z - A.z), nn = Math.max(1, Math.ceil(dd / 1.0));
+        for (let u = 0; u < nn; u++) {
+          const f = u / nn, x = A.x + (B.x - A.x) * f, z = A.z + (B.z - A.z) * f;
+          if (!prev || Math.hypot(x - prev.x, z - prev.z) >= 0.8) { if (!enRama(x, z)) addC({ x, z }, RAD, 1); prev = { x, z }; }
+        }
+        linea.push([A.x, p.y, A.z]);
+      }
+      t.barreraLineas.push(linea);
+    }
+  }
+  const lista = NOMBRES_ZONA[t.zona] || NOMBRES;
+  t.nombre = estilo.nombre || lista[Math.floor(mulberry32(semilla + 3)() * lista.length)];   // el nombre encaja con el paisaje
+  t.superficie = mulberry32(semilla + 9)() < 0.35 ? 'gravel' : 'asphalt';
+  return t;
+}

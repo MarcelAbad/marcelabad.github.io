@@ -1,0 +1,155 @@
+/* SIDEWAYS · móvil: el juego se juega en HORIZONTAL. En vertical solo sale el aviso de girar el teléfono. */
+#girar{display:none;position:fixed;inset:0;z-index:100000;background:radial-gradient(circle at 50% 40%,#1a2236,#070a12);color:#fff;text-align:center;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:30px;font-family:var(--cuerpo,system-ui)}
+#girar .tel{width:64px;height:112px;border:5px solid #fff;border-radius:14px;position:relative;animation:giraTel 2.4s ease-in-out infinite}
+#girar .tel::after{content:"";position:absolute;left:50%;bottom:7px;width:18px;height:4px;margin-left:-9px;border-radius:2px;background:#fff;opacity:.8}
+@keyframes giraTel{0%,15%{transform:rotate(0)}50%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+#girar b{font:italic 900 24px/1.15 var(--tit,'Arial Black',system-ui);letter-spacing:.06em}
+#girar span{font:600 16px/1.4 var(--cuerpo,system-ui);opacity:.8;max-width:300px}
+@media (orientation:portrait){ body.tactil:not(.sin-girar) #girar{display:flex} }
+
+/* móvil en horizontal (poca altura): todo más compacto */
+@media (max-height:520px) and (orientation:landscape){
+  #nav{padding:5px max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));gap:10px}
+  body #logo{font-size:16px}
+  #tabs{gap:3px}
+  #tabs button,body #tabs button{padding:6px 11px;font-size:10px;letter-spacing:.1em;gap:4px}
+  #tabs button .ic{font-size:13px}
+  #cartera{gap:6px;font-size:12px}
+  #cartera .coin,body #cartera .coin{padding:5px 11px;font-size:11px}
+  #cartera .niv{min-width:56px;font-size:10px}
+  #menu{padding:50px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));justify-content:flex-end}
+  #m-fecha{font-size:12px;letter-spacing:2px}
+  body #m-nombre{font-size:clamp(26px,9vh,42px);margin:2px 0 3px}
+  #m-datos{font-size:12px}
+  #m-twist{margin-top:6px}
+  #m-twist span{font-size:10px}
+  body #m-regla{font-size:clamp(16px,5vh,22px)}
+  #m-regla-desc{font-size:12px}
+  #m-racha{margin-top:6px;font-size:12px}
+  #m-mejor{margin-top:6px;font-size:12px}
+  #m-tip{display:none}
+  #m-tip2{display:block;margin-top:6px;max-width:440px;font:700 13px/1.3 var(--cuerpo,system-ui);color:#ffd23a}
+  #m-correr,body #m-correr{margin-top:8px;font-size:clamp(18px,6vh,24px)!important;padding:9px 34px 9px 24px}
+  /* paneles laterales */
+  #pantalla{top:0;bottom:0;width:min(470px,58vw);padding:50px 14px 12px max(14px,env(safe-area-inset-left))}
+  #pantalla h2,body #pantalla h2{font-size:19px;margin-bottom:2px}
+  #pantalla h3{margin:12px 0 6px;font-size:11px}
+  .hint{font-size:12px;margin:2px 0 8px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
+  .card{min-height:84px;padding:8px 4px 6px;gap:4px}.sw{width:30px;height:30px}.em{font-size:28px;line-height:32px}
+  .cats{gap:4px;margin:4px 0 8px}.cats button,body .cats button{padding:5px 10px;font-size:12px}
+  #compra{margin:10px -14px -12px -4px;padding:10px 14px;bottom:-12px}
+  .cab-perfil{gap:10px}.avatar{width:60px;height:60px;font-size:32px}.datos input{font-size:15px;padding:6px 8px}
+  .stats{gap:5px;margin-top:10px}.stats b{font-size:15px}
+  .fila{padding:6px 10px;font-size:13px}
+  .am-cards{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+  /* pausa y fin de carrera */
+  #p-titulo,body #p-titulo{font-size:30px;margin-bottom:8px}
+  .p-botones{gap:6px}.p-botones button,body .p-botones button{padding:9px 20px;font-size:14px}.p-botones button:first-child{font-size:17px}
+  #p-tecla{display:none}
+  #fin{padding:8px}
+  #f-titulo{font-size:12px}
+  body #f-tiempo{font-size:clamp(34px,13vh,60px);margin:2px 0}
+  #f-recomp{margin-top:6px;padding:7px 12px}#f-recomp .rl{padding:1px 0;font-size:12px}
+  .f-botones{margin-top:8px}.f-botones button,#f-otra,body .f-botones button{padding:9px 18px;font-size:14px}
+  #f-tecla{display:none}
+  /* HUD de carrera */
+  #mapa{width:96px;height:96px;top:8px}
+  #hud-izq{top:8px}#tiempo{font-size:clamp(30px,10vh,44px)}
+  .tactil #hud-der{top:112px;bottom:auto;right:auto;left:max(22px,env(safe-area-inset-left));text-align:left}.tactil #vbar,.tactil #tbar{margin-left:0;margin-right:0}
+  #vel{font-size:clamp(34px,11vh,52px)}
+  #mute{left:auto;right:8px;bottom:8px;width:32px;height:32px;font-size:15px}
+  #toast{bottom:20px}
+}
+/* el panel de abajo con pestañas inferiores solo en pantallas estrechas Y verticales (ordenador con ventana alta y estrecha) */
+
+/* bienvenida y cuenta */
+#bienvenida{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(26,34,54,.94),rgba(7,10,18,.97));padding:14px;overflow-y:auto;font-family:var(--cuerpo,system-ui)}
+#bienvenida.oculto{display:none!important}
+.cu-caja{position:relative;width:min(420px,100%);margin:auto;display:flex;flex-direction:column;gap:9px;text-align:center}
+.cu-logo{font-size:34px;letter-spacing:.14em;font-family:var(--tit,'Arial Black');font-style:italic;font-weight:900}.cu-logo b{color:#ffd23a}
+.cu-caja h2{margin:2px 0;font:italic 900 20px var(--tit,'Arial Black');letter-spacing:.06em}
+.cu-caja p{margin:0 0 4px;font:600 15px/1.35 var(--cuerpo,system-ui);opacity:.82}
+.cu-caja input,.cu-caja select,.cu-sel{width:100%;box-sizing:border-box;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:10px;color:#fff;padding:11px 12px;font:700 17px var(--cuerpo,system-ui);user-select:text;-webkit-user-select:text;touch-action:manipulation}
+.cu-caja select option,.cu-sel option{color:#111}
+.cu-sel{margin:4px 0}
+.cu-grande{background:linear-gradient(90deg,#ff2a4d,#ff7a2a);color:#fff;border:0;padding:13px;font:italic 900 20px var(--tit,'Arial Black');letter-spacing:.06em;cursor:pointer;clip-path:polygon(0 0,100% 0,97% 100%,0 100%);touch-action:manipulation}
+.cu-grande:disabled{opacity:.6}
+.cu-link{background:none;border:0;color:#9fd0ff;font:700 14px var(--cuerpo,system-ui);cursor:pointer;padding:6px;touch-action:manipulation}.cu-link b{color:#ffd23a}
+.cu-msg{min-height:18px;color:#ff8a7a;font:700 14px var(--cuerpo,system-ui)}
+.cu-idioma{position:absolute;right:0;top:-6px;display:flex;gap:4px}.cu-idioma button{background:rgba(255,255,255,.1);border:0;color:#fff;border-radius:6px;padding:4px 8px;font:800 11px system-ui;cursor:pointer}.cu-idioma button.on{background:#ffd23a;color:#111}
+.cu-ok{background:rgba(93,255,154,.12);border:1px solid rgba(93,255,154,.35);border-radius:10px;padding:10px 12px;font:600 14px/1.4 var(--cuerpo,system-ui);margin:6px 0}
+@media (max-height:520px) and (orientation:landscape){.cu-caja{gap:6px}.cu-logo{font-size:22px}.cu-caja h2{font-size:16px}.cu-caja p{font-size:13px;margin:0}.cu-caja input,.cu-caja select{padding:7px 10px;font-size:15px}.cu-grande{padding:9px;font-size:17px}.cu-link{padding:3px;font-size:13px}.cu-msg{min-height:14px;font-size:12px}}
+
+.flag{height:.95em;width:auto;vertical-align:-.1em;margin-right:4px;border-radius:2px}
+
+/* icono de ayuda de pantalla completa (solo móvil, solo en el menú principal) */
+body.tactil #m-reloj{right:100px;bottom:10px}
+body.tactil #m-reloj b{font-size:18px}
+#b-pc{display:none;position:fixed;right:54px;bottom:8px;z-index:30;width:38px;height:38px;border-radius:50%;background:rgba(10,14,22,.55);border:1px solid rgba(255,214,58,.7);color:#ffd23a;font-size:20px;line-height:1;padding:0;cursor:pointer}
+body.tactil.menu-activo:not(.con-panel) #b-pc{display:block}
+#ayuda-pc{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;background:rgba(5,8,14,.88);padding:14px;overflow-y:auto;font-family:var(--cuerpo,system-ui)}
+#ayuda-pc.oculto{display:none!important}
+#ayuda-pc p{text-align:left;background:rgba(255,255,255,.07);border-radius:10px;padding:10px 12px}
+
+/* mismas reglas compactas con el juego girado en vertical */
+@media (max-width:99999px){
+  html.rot #nav{padding:5px max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));gap:10px}
+  html.rot body #logo{font-size:16px}
+  html.rot #tabs{gap:3px}
+  html.rot #tabs button,html.rot body #tabs button{padding:6px 11px;font-size:10px;letter-spacing:.1em;gap:4px}
+  html.rot #tabs button .ic{font-size:13px}
+  html.rot #cartera{gap:6px;font-size:12px}
+  html.rot #cartera .coin,html.rot body #cartera .coin{padding:5px 11px;font-size:11px}
+  html.rot #cartera .niv{min-width:56px;font-size:10px}
+  html.rot #menu{padding:50px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));justify-content:flex-end}
+  html.rot #m-fecha{font-size:12px;letter-spacing:2px}
+  html.rot body #m-nombre{font-size:clamp(26px,9vh,42px);margin:2px 0 3px}
+  html.rot #m-datos{font-size:12px}
+  html.rot #m-twist{margin-top:6px}
+  html.rot #m-twist span{font-size:10px}
+  html.rot body #m-regla{font-size:clamp(16px,5vh,22px)}
+  html.rot #m-regla-desc{font-size:12px}
+  html.rot #m-racha{margin-top:6px;font-size:12px}
+  html.rot #m-mejor{margin-top:6px;font-size:12px}
+  html.rot #m-tip{display:none}
+  html.rot #m-tip2{display:block;margin-top:6px;max-width:440px;font:700 13px/1.3 var(--cuerpo,system-ui);color:#ffd23a}
+  html.rot #m-correr,html.rot body #m-correr{margin-top:8px;font-size:clamp(18px,6vh,24px)!important;padding:9px 34px 9px 24px}
+  html.rot /* paneles laterales */
+  #pantalla{top:0;bottom:0;width:min(470px,58vw);padding:50px 14px 12px max(14px,env(safe-area-inset-left))}
+  html.rot #pantalla h2,html.rot body #pantalla h2{font-size:19px;margin-bottom:2px}
+  html.rot #pantalla h3{margin:12px 0 6px;font-size:11px}
+  html.rot .hint{font-size:12px;margin:2px 0 8px}
+  html.rot .grid{grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
+  html.rot .card{min-height:84px;padding:8px 4px 6px;gap:4px}html.rot .sw{width:30px;height:30px}html.rot .em{font-size:28px;line-height:32px}
+  html.rot .cats{gap:4px;margin:4px 0 8px}html.rot .cats button,html.rot body .cats button{padding:5px 10px;font-size:12px}
+  html.rot #compra{margin:10px -14px -12px -4px;padding:10px 14px;bottom:-12px}
+  html.rot .cab-perfil{gap:10px}html.rot .avatar{width:60px;height:60px;font-size:32px}html.rot .datos input{font-size:15px;padding:6px 8px}
+  html.rot .stats{gap:5px;margin-top:10px}html.rot .stats b{font-size:15px}
+  html.rot .fila{padding:6px 10px;font-size:13px}
+  html.rot .am-cards{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+  html.rot /* pausa y fin de carrera */
+  #p-titulo,html.rot body #p-titulo{font-size:30px;margin-bottom:8px}
+  html.rot .p-botones{gap:6px}html.rot .p-botones button,html.rot body .p-botones button{padding:9px 20px;font-size:14px}html.rot .p-botones button:first-child{font-size:17px}
+  html.rot #p-tecla{display:none}
+  html.rot #fin{padding:8px}
+  html.rot #f-titulo{font-size:12px}
+  html.rot body #f-tiempo{font-size:clamp(34px,13vh,60px);margin:2px 0}
+  html.rot #f-recomp{margin-top:6px;padding:7px 12px}html.rot #f-recomp .rl{padding:1px 0;font-size:12px}
+  html.rot .f-botones{margin-top:8px}html.rot .f-botones button,html.rot #f-otra,html.rot body .f-botones button{padding:9px 18px;font-size:14px}
+  html.rot #f-tecla{display:none}
+  html.rot /* HUD de carrera */
+  #mapa{width:96px;height:96px;top:8px}
+  html.rot #hud-izq{top:8px}html.rot #tiempo{font-size:clamp(30px,10vh,44px)}
+  html.rot .tactil #hud-der{top:112px;bottom:auto;right:auto;left:max(22px,env(safe-area-inset-left));text-align:left}html.rot .tactil #vbar,html.rot .tactil #tbar{margin-left:0;margin-right:0}
+  html.rot #vel{font-size:clamp(34px,11vh,52px)}
+  html.rot #mute{left:auto;right:8px;bottom:8px;width:32px;height:32px;font-size:15px}
+  html.rot #toast{bottom:20px}
+}
+@media (max-width:99999px){html.rot .cu-caja{gap:6px}html.rot .cu-logo{font-size:22px}html.rot .cu-caja h2{font-size:16px}html.rot .cu-caja p{font-size:13px;margin:0}html.rot .cu-caja input,html.rot .cu-caja select{padding:7px 10px;font-size:15px}html.rot .cu-grande{padding:9px;font-size:17px}html.rot .cu-link{padding:3px;font-size:13px}html.rot .cu-msg{min-height:14px;font-size:12px}}
+
+html.rot,html.rot body{overflow:hidden}
+html.rot body{overflow:visible}   /* sin contenedor desplazable: si no, iOS lo desplaza solo y descentra todo el juego */
+html.rot{position:fixed;inset:0;width:100%;height:100%}
+html.rot body{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
+html.rot #girar{display:none!important}
