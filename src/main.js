@@ -30,8 +30,9 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: !Q.has('noaa'), powerPreference: 'high-performance' });
-// ?movil2: versión de prueba de los controles táctiles (gas automático, botones nuevos, más nitidez y cámara más alta)
-const M2 = Q.has('movil2') && (('ontouchstart' in window) || Q.has('touch'));
+// controles de móvil (gas automático, botones nuevos, más nitidez y cámara más alta). Solo si el dedo es el puntero principal:
+// un portátil con pantalla táctil sigue como antes. ?clasico vuelve a los controles anteriores.
+const M2 = !Q.has('clasico') && (matchMedia('(pointer: coarse)').matches || Q.has('touch'));
 const PR_MAX = Math.min(window.devicePixelRatio || 1, Q.has('lowres') ? 1 : M2 ? 2 : 1.5), PR_MIN = Math.min(PR_MAX, 1);   // nunca por debajo de 1 píxel de pantalla = nítido
 let prAct = PR_MAX;
 renderer.setPixelRatio(prAct);
@@ -354,7 +355,7 @@ function leerEntrada() {
   const k = teclas;
   const izq = k.KeyA || k.ArrowLeft || tactil.izq, der = k.KeyD || k.ArrowRight || tactil.der;
   return {
-    gas: (k.KeyW || k.ArrowUp || tactil.gas || (M2 && estado === 'carrera' && !tactil.freno)) ? 1 : 0,
+    gas: (k.KeyW || k.ArrowUp || tactil.gas || (M2 && estado === 'carrera' && !(tactil.freno || k.KeyS || k.ArrowDown))) ? 1 : 0,
     freno: (k.KeyS || k.ArrowDown || tactil.freno) ? 1 : 0,
     // el eje +x del mundo queda a la izquierda de la cámara: derecha = rumbo decreciente
     giro: (izq ? 1 : 0) - (der ? 1 : 0),
