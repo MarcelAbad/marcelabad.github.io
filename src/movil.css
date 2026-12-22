@@ -167,3 +167,5 @@ body.m2 #b-boost.activo{background:rgba(255,30,30,.65)}
 body.m2 #b-freno{right:calc(max(16px,env(safe-area-inset-right)) + 30vmin + 14px);bottom:max(18px,env(safe-area-inset-bottom));width:19vmin;height:19vmin;font-size:3.8vmin}
 
 body.m2:not(.menu-activo):not(.fin-activo) #mute{display:none}   /* pisaba DRIFT; el sonido sigue en el menú de pausa */
+
+.flag.sin{display:inline-flex;align-items:center;justify-content:center;width:1.5em;height:1.05em;border-radius:2px;background:#5b6272;color:#fff;font:900 .85em/1 system-ui,sans-serif;font-style:normal;vertical-align:-.1em}

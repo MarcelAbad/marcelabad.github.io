@@ -318,6 +318,7 @@ export function crearUI(ctx) {
     $('pantalla').innerHTML = `
       <div class="cab-perfil"><div class="avatar">${av}</div><div class="datos">
         <input id="in-nombre" maxlength="14" placeholder="${t('name_ph')}" value="${esc(d.nombre)}">
+        ${ctx.htmlPais ? ctx.htmlPais() : ''}
         <div class="titulo it">${esc(nombreDe(tituloDe(p.nivel)))} · ${t('level')} ${p.nivel}</div>
         <div class="barra-xp"><u style="width:${Math.round(p.frac * 100)}%"></u></div><small>${p.dentro} / ${p.total} XP</small></div></div>
       <button class="mc-tarjeta" data-tab="micoche"><span>🚗</span><div><b>${t('my_car')}</b><small>${esc(nombreDe(POR_ID[clave('coche', d.equipo.coche)].n))} · ${t('my_car_see')}</small></div><em>›</em></button>

@@ -6,7 +6,7 @@ export const RECOMPENSA_CUENTA = 250;
 const PAISES = 'ES MX AR CO CL PE VE EC UY PY BO CR PA DO GT HN SV NI CU PR US CA GB IE FR DE IT PT NL BE CH AT SE NO DK FI PL CZ RO GR TR RU UA HU BG HR RS IL SA AE EG MA DZ NG ZA KE IN PK BD CN JP KR TH VN ID PH MY SG AU NZ BR'.split(' ');
 export const bandera = (c) => (/^[A-Z]{2}$/.test(c || '') ? String.fromCodePoint(...[...c].map((x) => 0x1f1e6 + x.charCodeAt(0) - 65)) : '');
 // En Windows las banderas emoji se ven como letras ("ES"): en el ranking se usa una imagen
-export const banderaImg = (c) => (/^[A-Z]{2}$/.test(c || '') ? `<img class="flag" alt="${c}" src="https://flagcdn.com/w40/${c.toLowerCase()}.png" onerror="this.replaceWith(document.createTextNode('${c}'))">` : '');
+export const banderaImg = (c) => (/^[A-Z]{2}$/.test(c || '') ? `<img class="flag" alt="${c}" src="https://flagcdn.com/w40/${c.toLowerCase()}.png" onerror="this.replaceWith(document.createTextNode('${c}'))">` : '<span class="flag sin" title="?">?</span>');
 const nombrePais = (c) => { try { return new Intl.DisplayNames([idiomaActual()], { type: 'region' }).of(c) || c; } catch (e) { return c; } };
 const paisDelNavegador = () => { const m = String(navigator.language || '').match(/-([A-Za-z]{2})$/); const c = m ? m[1].toUpperCase() : ''; return PAISES.includes(c) ? c : ''; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -140,12 +140,17 @@ export function crearCuenta(perfil, { alCambiarIdioma = () => {}, toast = () => 
   });
   document.addEventListener('change', (e) => { if (e.target.id === 'cu-pais-perfil') { perfil.d.pais = e.target.value; perfil.guardar(); } });
 
+  // selector de país (arriba en la pestaña PERFIL; la pinta ui.js)
+  function htmlPaisPerfil() {
+    const d = perfil.d;
+    return `<select id="cu-pais-perfil" class="cu-sel"><option value="">${tr('pais')}: ${tr('elige')}</option>${PAISES.map((c) => [c, nombrePais(c)]).sort((a, b) => a[1].localeCompare(b[1], idiomaActual())).map(([c, n]) => `<option value="${c}" ${c === d.pais ? 'selected' : ''}>${bandera(c)} ${esc(n)}</option>`).join('')}</select>`;
+  }
+
   // sección CUENTA dentro de la pestaña PERFIL (la pinta ui.js)
   function htmlCuentaPerfil() {
     const d = perfil.d;
-    const pais = `<h3 class="it">${tr('pais_t')}</h3><select id="cu-pais-perfil" class="cu-sel"><option value="">${tr('elige')}</option>${PAISES.map((c) => [c, nombrePais(c)]).sort((a, b) => a[1].localeCompare(b[1], idiomaActual())).map(([c, n]) => `<option value="${c}" ${c === d.pais ? 'selected' : ''}>${bandera(c)} ${esc(n)}</option>`).join('')}</select>`;
-    if (d.email) return pais + `<h3 class="it">${tr('cuenta')}</h3><div class="cu-ok">✅ ${tr('vinculada')}<br><b>${esc(d.email)}</b><br><small>${tr('sincro')}</small></div><div class="fila-bk"><button data-cu="p-sync">☁ ${tr('sincAhora')}</button></div>`;
-    return pais + `<h3 class="it">${tr('cuenta')}</h3><p class="hint">${tr('cuentaTxt')} <b>🎁 +${RECOMPENSA_CUENTA} <i class="mon"></i></b></p>
+    if (d.email) return `<h3 class="it">${tr('cuenta')}</h3><div class="cu-ok">✅ ${tr('vinculada')}<br><b>${esc(d.email)}</b><br><small>${tr('sincro')}</small></div><div class="fila-bk"><button data-cu="p-sync">☁ ${tr('sincAhora')}</button></div>`;
+    return `<h3 class="it">${tr('cuenta')}</h3><p class="hint">${tr('cuentaTxt')} <b>🎁 +${RECOMPENSA_CUENTA} <i class="mon"></i></b></p>
       <input id="cu-email" class="cu-sel" type="email" autocomplete="email" inputmode="email" placeholder="${tr('correo')}"><input id="cu-clave" class="cu-sel" type="password" autocomplete="new-password" placeholder="${tr('clave')}">
       <div id="cu-msg" class="cu-msg"></div><div class="fila-bk"><button data-cu="p-crear">${tr('crear')}</button><button data-cu="p-entrar">${tr('ya')}</button></div>`;
   }
@@ -155,5 +160,5 @@ export function crearCuenta(perfil, { alCambiarIdioma = () => {}, toast = () => 
   let h = 0;
   perfil.alCambiar(() => { if (!perfil.d.email) return; clearTimeout(h); h = setTimeout(() => { online.guardarCuenta(perfil); }, 4000); });
 
-  return { abrirBienvenida, htmlCuentaPerfil, debeBienvenida: () => !perfil.d.bienvenida && !perfil.d.email && (perfil.d.nombreAuto || !perfil.d.nombre) };   // el juego ya pone un nombre al azar al empezar; se pregunta tras la primera carrera
+  return { abrirBienvenida, htmlCuentaPerfil, htmlPaisPerfil, debeBienvenida: () => !perfil.d.bienvenida && !perfil.d.email && (perfil.d.nombreAuto || !perfil.d.nombre) };   // el juego ya pone un nombre al azar al empezar; se pregunta tras la primera carrera
 }

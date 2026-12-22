@@ -376,6 +376,7 @@ function textosMenu() {
   $('m-datos').textContent = circuito.zona + '  ·  ' + (circuito.largo / 1000).toFixed(2) + ' km  ·  ' + SUPERFICIES[circuito.superficie].nombre;
   const rg = reglaTxt(circuito.regla);
   $('m-regla').textContent = rg.nombre; $('m-regla-desc').textContent = rg.desc; $('regla-hud').textContent = rg.nombre;
+  if (circuito.nieve) $('hits').style.display = 'none';   // en la nieve el contador de golpes no pinta nada
   if (circuito.regla.sinNitro) for (const id of ['tbar', 'tlabel', 'b-boost', 'm-tip', 'm-tip2']) $(id).style.display = 'none';   // NO BOOST: fuera la barra, el botón y los consejos del boost
   if (ui) ui.refrescar();
 }
@@ -772,7 +773,7 @@ function terminar() {
   if (nuevo) { mejor = tFin; splitsMejor = splits.slice(); try { localStorage.setItem('mejor-' + semilla, String(mejor)); localStorage.setItem('splits-' + semilla, JSON.stringify(splitsMejor)); } catch (e) {} }
   $('f-splits').textContent = splits.map((x, i) => 'CP' + (i + 1) + '  ' + fmt(x)).join('   ·   ');
   $('f-tiempo').textContent = fmt(tFin);
-  $('f-nota').textContent = (nuevo ? t('new_pb') : t('best') + '  ' + fmt(mejor)) + (hits ? '  ·  💥 ' + hits + ' HITS' : '');
+  $('f-nota').textContent = (nuevo ? t('new_pb') : t('best') + '  ' + fmt(mejor)) + (hits && !circuito.nieve ? '  ·  💥 ' + hits + ' HITS' : '');
   $('f-nota').classList.toggle('oro', nuevo);
   $('hud').classList.add('oculto'); document.body.classList.add('fin-activo');
   // recompensas y perfil
@@ -798,7 +799,7 @@ function terminar() {
 let cuentaUI;
 ui = crearUI({
   perfil, semilla, circuito, demo: DEMO, demoAmigos: datosDemo && datosDemo.amigos, demoRanking: datosDemo && datosDemo.ranking, estado: () => estado, reconstruir: () => construirModelo(), recargarFantasmas: () => reiniciarFantasmas(), volverAlMenu,
-  idiomaCambiado: () => textosMenu(), mejor: () => mejor, htmlCuenta: () => (cuentaUI ? cuentaUI.htmlCuentaPerfil() : '')
+  idiomaCambiado: () => textosMenu(), mejor: () => mejor, htmlCuenta: () => (cuentaUI ? cuentaUI.htmlCuentaPerfil() : ''), htmlPais: () => (cuentaUI ? cuentaUI.htmlPaisPerfil() : '')
 });
 cuentaUI = crearCuenta(perfil, { alCambiarIdioma: () => { textosMenu(); ui.refrescar(); }, toast: (t, ms) => ui.toast(t, ms) });
 // victorias: días YA TERMINADOS en los que has sido el 1º. El ranking global del servidor cuenta también el día en curso, así que si vas primero hoy se descuenta.
