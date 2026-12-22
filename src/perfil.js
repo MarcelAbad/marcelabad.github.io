@@ -84,6 +84,15 @@ export class Perfil {
     const nuevos = this.revisarLogros(); this.guardar(); return { ok: true, logros: nuevos };
   }
   equipar(cat, id) { if (!this.tiene(cat, id)) return false; this.d.equipo[cat] = id; this.guardar(); return true; }
+  // días ganados ya TERMINADOS, según el servidor. Una vez conseguidos no se pierden; la primera vez con vicOk se corrige
+  // lo que se regaló cuando el ranking contaba el día en curso (y se quita lo equipado que ya no toque).
+  ponerVictorias(n) {
+    const s = this.d.stats, antes = s.victorias || 0, nuevo = s.vicOk ? Math.max(antes, n) : n;
+    if (s.vicOk && nuevo === antes) return { antes, ahora: antes, quitado: false };
+    s.victorias = nuevo; s.vicOk = 1; let quitado = false;
+    for (const cat of ['coche', 'pintura']) if (!this.tiene(cat, this.d.equipo[cat])) { this.d.equipo[cat] = EQUIPO_DEF[cat]; quitado = true; }
+    this.guardar(); return { antes, ahora: nuevo, quitado };
+  }
   ponerNumero(n) { n = String(n).replace(/\D/g, '').slice(0, 2); if (!n) n = '12'; this.d.numero = n; this.guardar(); }
   nombreAzar() { const a = ['Turbo', 'Drift', 'Nitro', 'Rayo', 'Fuego', 'Lobo', 'Halcon', 'Cobra', 'Trueno', 'Sombra', 'Rally', 'Piloto'], i = Math.floor(Math.random() * a.length); return a[i] + (10 + Math.floor(Math.random() * 90)); }
   nombreSeguro() { if (!this.d.nombre) { this.ponerNombre(this.nombreAzar()); this.d.nombreAuto = true; this.guardar(); } return this.d.nombre; }

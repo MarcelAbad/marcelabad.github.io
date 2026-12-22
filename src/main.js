@@ -30,7 +30,9 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: !Q.has('noaa'), powerPreference: 'high-performance' });
-const PR_MAX = Math.min(window.devicePixelRatio || 1, Q.has('lowres') ? 1 : 1.5), PR_MIN = Math.min(PR_MAX, 1);   // nunca por debajo de 1 píxel de pantalla = nítido
+// ?movil2: versión de prueba de los controles táctiles (gas automático, botones nuevos, más nitidez y cámara más alta)
+const M2 = Q.has('movil2') && (('ontouchstart' in window) || Q.has('touch'));
+const PR_MAX = Math.min(window.devicePixelRatio || 1, Q.has('lowres') ? 1 : M2 ? 2 : 1.5), PR_MIN = Math.min(PR_MAX, 1);   // nunca por debajo de 1 píxel de pantalla = nítido
 let prAct = PR_MAX;
 renderer.setPixelRatio(prAct);
 // Gobernador de calidad: mide los fps reales de ESTE equipo y, si van por debajo de ~40 de forma sostenida, baja la calidad
@@ -330,6 +332,16 @@ $('p-menu').onclick = () => { ponerPausa(false); volverAlMenu(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && (estado === 'carrera' || estado === 'cuenta')) ponerPausa(true); });
 botonTactil('b-izq', 'izq'); botonTactil('b-der', 'der'); botonTactil('b-gas', 'gas'); botonTactil('b-freno', 'freno'); botonTactil('b-mano', 'mano'); botonTactil('b-boost', 'boost');
 if ('ontouchstart' in window || Q.has('touch')) { document.body.classList.add('tactil'); ajustar(); }
+if (M2) {
+  document.body.classList.add('m2');
+  // deslizar el pulgar de DRIFT a BOOST lo activa sin soltar el derrape (el dedo sigue "cogido" en DRIFT)
+  let encima = false;
+  $('b-mano').addEventListener('pointermove', (e) => {
+    const ya = document.elementFromPoint(e.clientX, e.clientY) === $('b-boost');
+    if (ya && !encima && estado === 'carrera') boostFijo = !boostFijo;
+    encima = ya;
+  });
+}
 // móvil: al primer toque se intenta pantalla completa y bloquear en horizontal (Android). En iPhone solo vale girar el móvil.
 if (document.body.classList.contains('tactil') && !Q.has('touch')) {
   const bloquear = () => { removeEventListener('pointerdown', bloquear, true);
@@ -342,7 +354,7 @@ function leerEntrada() {
   const k = teclas;
   const izq = k.KeyA || k.ArrowLeft || tactil.izq, der = k.KeyD || k.ArrowRight || tactil.der;
   return {
-    gas: (k.KeyW || k.ArrowUp || tactil.gas) ? 1 : 0,
+    gas: (k.KeyW || k.ArrowUp || tactil.gas || (M2 && estado === 'carrera' && !tactil.freno)) ? 1 : 0,
     freno: (k.KeyS || k.ArrowDown || tactil.freno) ? 1 : 0,
     // el eje +x del mundo queda a la izquierda de la cámara: derecha = rumbo decreciente
     giro: (izq ? 1 : 0) - (der ? 1 : 0),
@@ -554,13 +566,14 @@ function actualizarCamara(dt) {
   const dist = (circuito.nieve ? 6.5 + rap * 0.6 : 7.6 + v * 2.2) * esc, alto = (circuito.nieve ? 2.4 - rap * 0.3 : 2.9 + v * 0.5) * esc;
   const dx = -Math.sin(camRumbo) * dist, dz = -Math.cos(camRumbo) * dist;
   const tx = coche.x + dx, tz = coche.z + dz;
-  let ty = coche.y + alto; const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
+  let ty = coche.y + alto * (M2 ? 1.35 : 1); const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
   if (!camInit) { camPos.set(tx, ty, tz); camInit = true; }
   else { camPos.x += (tx - camPos.x) * Math.min(1, dt * 14); camPos.z += (tz - camPos.z) * Math.min(1, dt * 14); camPos.y += (ty - camPos.y) * Math.min(1, dt * 8); }
   camera.position.copy(camPos);
   const sacudida = (coche.fuera ? 0.05 : 0.012) * v + rap * rap * 0.045 + Math.min(0.5, coche.golpe * 0.04);
   camera.position.x += (Math.random() - 0.5) * sacudida; camera.position.y += (Math.random() - 0.5) * sacudida;
-  camMira.set(coche.x + Math.sin(camRumbo) * 9, coche.y + 1.15, coche.z + Math.cos(camRumbo) * 9);
+  const lejos = M2 ? 12 : 9;
+  camMira.set(coche.x + Math.sin(camRumbo) * lejos, coche.y + 1.15, coche.z + Math.cos(camRumbo) * lejos);
   camera.lookAt(camMira);
   // en vertical hace falta más campo de visión vertical para ver igual de ancho
   const base = camera.aspect < 1 ? 60 + (1 - camera.aspect) * 38 : 60;
@@ -787,15 +800,18 @@ ui = crearUI({
   idiomaCambiado: () => textosMenu(), mejor: () => mejor, htmlCuenta: () => (cuentaUI ? cuentaUI.htmlCuentaPerfil() : '')
 });
 cuentaUI = crearCuenta(perfil, { alCambiarIdioma: () => { textosMenu(); ui.refrescar(); }, toast: (t, ms) => ui.toast(t, ms) });
-// victorias: días en los que has sido el 1º del ranking (las da el servidor). Se guardan como máximo visto: una vez conseguidas no se pierden.
+// victorias: días YA TERMINADOS en los que has sido el 1º. El ranking global del servidor cuenta también el día en curso, así que si vas primero hoy se descuenta.
 async function sincronizarVictorias() {
   if (BOT || DEMO || !online.hayServidor() || !perfil.d.id) return;
   try {
-    const r = await online.historico(50); if (!r || !r.ok || !Array.isArray(r.top)) return;
-    const f = r.top.find((x) => x.id === perfil.d.id), n = f ? Number(f.victorias) || 0 : 0, s = perfil.d.stats;
-    if (n > (s.victorias || 0)) {
-      const primera = !(s.victorias > 0), skyline = n >= 5 && !(s.victorias >= 5); s.victorias = n; perfil.guardar();
-      ui.toast(primera ? (idiomaActual() === 'es' ? '🏆 ¡Has ganado un día! Pintura <b>Oro de campeón</b> desbloqueada' : '🏆 You won a day! <b>Champion gold</b> paint unlocked') : '🏆 ' + n + (idiomaActual() === 'es' ? ' victorias' : ' wins'), 5000);
+    const [r, hoy] = await Promise.all([online.historico(50), online.top(semillaDeHoy(), 10)]); if (!r || !r.ok || !Array.isArray(r.top) || !hoy || !hoy.ok) return;
+    const f = r.top.find((x) => x.id === perfil.d.id); if (!f && r.top.length >= 50) return;
+    const mio = hoy.top.find((x) => x.id === perfil.d.id), liderHoy = hoy.total >= 2 && mio && mio.tiempo <= hoy.top[0].tiempo ? 1 : 0;
+    const n = Math.max(0, (f ? Number(f.victorias) || 0 : 0) - liderHoy), v = perfil.ponerVictorias(n);
+    if (v.quitado && estado === 'menu') construirModelo();
+    if (v.ahora > v.antes) {
+      const primera = !(v.antes > 0), skyline = v.ahora >= 5 && v.antes < 5;
+      ui.toast(primera ? (idiomaActual() === 'es' ? '🏆 ¡Has ganado un día! Pintura <b>Oro de campeón</b> desbloqueada' : '🏆 You won a day! <b>Champion gold</b> paint unlocked') : '🏆 ' + v.ahora + (idiomaActual() === 'es' ? ' victorias' : ' wins'), 5000);
       if (skyline) setTimeout(() => ui.toast(idiomaActual() === 'es' ? '🏆 ¡5 días ganados! <b>Skyline R34</b> desbloqueado en el garaje' : '🏆 5 days won! <b>Skyline R34</b> unlocked in your garage', 6000), primera ? 5200 : 0);
     }
   } catch (e) {}

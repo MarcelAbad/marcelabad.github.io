@@ -56,7 +56,7 @@
   /* HUD de carrera */
   #mapa{width:96px;height:96px;top:8px}
   #hud-izq{top:8px}#tiempo{font-size:clamp(30px,10vh,44px)}
-  .tactil #hud-der{top:112px;bottom:auto;right:auto;left:max(22px,env(safe-area-inset-left));text-align:left}.tactil #vbar,.tactil #tbar{margin-left:0;margin-right:0}
+  .tactil #hud-der{top:142px;bottom:auto;right:auto;left:max(22px,env(safe-area-inset-left));text-align:left}.tactil #vbar,.tactil #tbar{margin-left:0;margin-right:0}
   #vel{font-size:clamp(34px,11vh,52px)}
   #mute{left:auto;right:8px;bottom:8px;width:32px;height:32px;font-size:15px}
   #toast{bottom:20px}
@@ -141,7 +141,7 @@ body.tactil.menu-activo:not(.con-panel) #b-pc{display:block}
   html.rot /* HUD de carrera */
   #mapa{width:96px;height:96px;top:8px}
   html.rot #hud-izq{top:8px}html.rot #tiempo{font-size:clamp(30px,10vh,44px)}
-  html.rot .tactil #hud-der{top:112px;bottom:auto;right:auto;left:max(22px,env(safe-area-inset-left));text-align:left}html.rot .tactil #vbar,html.rot .tactil #tbar{margin-left:0;margin-right:0}
+  html.rot .tactil #hud-der{top:142px;bottom:auto;right:auto;left:max(22px,env(safe-area-inset-left));text-align:left}html.rot .tactil #vbar,html.rot .tactil #tbar{margin-left:0;margin-right:0}
   html.rot #vel{font-size:clamp(34px,11vh,52px)}
   html.rot #mute{left:auto;right:8px;bottom:8px;width:32px;height:32px;font-size:15px}
   html.rot #toast{bottom:20px}
@@ -153,3 +153,17 @@ html.rot body{overflow:visible}   /* sin contenedor desplazable: si no, iOS lo d
 html.rot{position:fixed;inset:0;width:100%;height:100%}
 html.rot body{position:fixed;left:0;top:0;width:100vh;height:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
 html.rot #girar{display:none!important}
+
+/* ?movil2: versión de prueba. Gas automático (sin botón), DRIFT grande, BOOST encima y todo más transparente. Con vmin vale también con el juego girado. */
+body.m2 #b-gas{display:none}
+body.m2 .tb{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.28)}
+body.m2 .tb.on{background:rgba(255,255,255,.28)}
+body.m2 #b-izq,body.m2 #b-der{width:25vmin;height:25vmin;font-size:9vmin}
+body.m2 #b-der{left:calc(max(16px,env(safe-area-inset-left)) + 25vmin + 12px)}
+body.m2 #b-mano{right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:30vmin;height:30vmin;font-size:5.5vmin}
+body.m2 #b-boost{right:calc(max(16px,env(safe-area-inset-right)) + 3vmin);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 30vmin + 10px);width:24vmin;height:24vmin;font-size:4.8vmin}
+body.m2 #b-boost.lista{background:rgba(255,160,30,.45)}
+body.m2 #b-boost.activo{background:rgba(255,30,30,.65)}
+body.m2 #b-freno{right:calc(max(16px,env(safe-area-inset-right)) + 30vmin + 14px);bottom:max(18px,env(safe-area-inset-bottom));width:19vmin;height:19vmin;font-size:3.8vmin}
+
+body.m2:not(.menu-activo):not(.fin-activo) #mute{display:none}   /* pisaba DRIFT; el sonido sigue en el menú de pausa */
