@@ -718,13 +718,13 @@ function frame(ahora) {
 
 // Intentos: cada carrera que sale del semáforo suma uno (aunque no llegue a meta). Los pendientes se guardan por si no hay red y se avisan al servidor en cuanto se puede.
 function contarIntento() {
-  if (MAPA || Q.has('seed')) return;   // los mapas antiguos no puntúan
+  if (!puntua) return;   // ni mapas antiguos ni pruebas (?todo, bot, demo) cuentan intentos
   try { const k = 'intpend-' + semilla; localStorage.setItem(k, String((Number(localStorage.getItem(k)) || 0) + 1)); } catch (e) {}
   volcarIntentos();
 }
 let volcandoInt = false;
 async function volcarIntentos() {
-  if (volcandoInt || MAPA || Q.has('seed')) return; volcandoInt = true;
+  if (volcandoInt || !puntua) return; volcandoInt = true;
   try {
     const k = 'intpend-' + semilla, n = Number(localStorage.getItem(k)) || 0;
     if (n > 0) { const r = await online.intento(perfil, semilla, Math.min(n, 50)); if (r.ok || r.estado === 400 || r.estado === 403) localStorage.setItem(k, String(Math.max(0, (Number(localStorage.getItem(k)) || 0) - Math.min(n, 50)))); }
