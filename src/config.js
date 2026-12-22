@@ -6,6 +6,7 @@ export const NOMBRE_JUEGO = 'SIDEWAYS';          // nombre provisional (Marcel d
 export const LARGO_DEF = 950;
 const LARGO_EXTRA = { 20261221: { largo: 1150, base: 700, rectaCola: 150, saltoDesde: 720 } };   // día -> mapa alargado: primeros 'base' m iguales, recta larga (para un salto) y cola nueva
 const PUERTOS = { 20261222: { largo: 1000, estilo: { salida: 160, rmin: 12, rr: 20, recta0: 8, rectar: 20, sep: 24, horquillas: 0, rectaLarga: 0, saltos: 0, puerto: true, bajada: 0.1, barreras: true, atajos: 1, ancho: [[110, 230, 3], [520, 650, 4], [800, 900, 3]], zona: 'Swiss Alps', nombre: 'Switchback Pass' } } };
+const ASPECTO = { 20261223: { estilo: 'atardecer', nieve: true } };   // aspecto fijo de un día (no cambia el trazado)
 // URL del servidor de ranking (Cloudflare Worker, ver servidor/LEEME.md). Vacío = modo sin conexión.
 export const API_URL = 'https://mofhfnvxfxqqvbkhlnez.supabase.co/functions/v1/ranking';
 export const URL_JUEGO = 'https://sideways-drift.pages.dev';                      // URL pública del juego, para el texto de "compartir"
@@ -20,6 +21,7 @@ export function crearCircuitoDelDia(semilla, largo = LARGO_DEF, reglaForzada = n
   if (largo === LARGO_DEF && ext) { estilo.baseLargo = ext.base; estilo.largoOrig = LARGO_DEF; estilo.rectaCola = ext.rectaCola; estilo.saltoDesde = ext.saltoDesde; largo = ext.largo; }
   const circuito = crearCircuito(semilla, largo, estilo);
   circuito.regla = reglaDelDia(semilla, reglaForzada);
+  Object.assign(circuito, ASPECTO[semilla]);
   // checkpoints: 3 puertas repartidas, nunca dentro de un atajo
   circuito.checks = [];
   const libre = (v) => v > 60 && v < circuito.largo - 70 && !circuito.ramas.some(r => v > r.sA - 16 && v < r.sB + 16);

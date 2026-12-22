@@ -23,7 +23,7 @@ export function pasoCoche(c, e, circuito, dt = DT) {
   let sup = SUPERFICIES[circuito.superficie];
   const R = circuito.regla || { grip: 1, aLat: 1, accel: 1, vmax: 1, escala: 1 };
   if (R.turboInf && !c.bloqueado) c.nitro = 1;
-  const boosting = (!!e.boost || !!R.turboInf) && c.nitro > 0 && !c.bloqueado;   // ENDLESS BOOST: el boost va activado desde que sales
+  const boosting = !R.sinNitro && (!!e.boost || !!R.turboInf) && c.nitro > 0 && !c.bloqueado;   // ENDLESS BOOST: el boost va activado desde que sales
   const vmax = TUNE.vmax * R.vmax * (boosting ? (R.turboV || 1.3) : 1);
   const fx = Math.sin(c.rumbo), fz = Math.cos(c.rumbo), rx = Math.cos(c.rumbo), rz = -Math.sin(c.rumbo);
   let vf = c.vx * fx + c.vz * fz, vl = c.vx * rx + c.vz * rz;
@@ -95,6 +95,7 @@ export function pasoCoche(c, e, circuito, dt = DT) {
   // derrapar llena la barra de nitro; se gasta cuando tú quieras con el botón BOOST
   const derrapa = c.derrape > TUNE.minDerrape && vf > 11 && !fueraCarretera && !c.aire;
   if (derrapa) c.nitro = Math.min(1, c.nitro + dt * TUNE.carga * (R.carga || 1) * 0.45 * Math.min(1.4, c.derrape / 5));
+  if (R.sinNitro) c.nitro = 0;   // NO BOOST: derrapar no carga nada
   if (boosting) { if (!R.turboInf) c.nitro = Math.max(0, c.nitro - dt / TUNE.nitroDur); c.turbo = 0.2; }
   c.derrapando = derrapa;
   if (c.turbo > 0 && !boosting) c.turbo = Math.max(0, c.turbo - dt);

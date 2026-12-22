@@ -41,7 +41,7 @@ const NIVELES = [
   () => { sol.shadow.mapSize.set(1024, 1024); if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; } },   // 2: sombras más baratas
   () => { prAct = Math.max(PR_MIN, Math.min(prAct, 1.15)); aplicarPR(); },                                   // 3: algo menos de resolución
   () => { sol.castShadow = false; },                                                                         // 4: sin sombras
-  () => { radioVis = 200; radioCerca = 0; radioDet = 0; fantasmasOff = true; prAct = PR_MIN; aplicarPR(); }                                // 5: lo mínimo
+  () => { radioVis = 200; radioCerca = 0; radioDet = 0; prAct = PR_MIN; aplicarPR(); }   // 5: lo mínimo (el fantasma propio se queda: es un solo coche y es lo que más se echa en falta)
 ];
 // Móvil en vertical: se gira el juego 90° para verlo siempre en horizontal (iPhone no deja bloquear la orientación)
 const girado = () => document.documentElement.classList.contains('rot');
@@ -361,6 +361,7 @@ function textosMenu() {
   $('m-datos').textContent = circuito.zona + '  ·  ' + (circuito.largo / 1000).toFixed(2) + ' km  ·  ' + SUPERFICIES[circuito.superficie].nombre;
   const rg = reglaTxt(circuito.regla);
   $('m-regla').textContent = rg.nombre; $('m-regla-desc').textContent = rg.desc; $('regla-hud').textContent = rg.nombre;
+  if (circuito.regla.sinNitro) for (const id of ['tbar', 'tlabel', 'b-boost', 'm-tip', 'm-tip2']) $(id).style.display = 'none';   // NO BOOST: fuera la barra, el botón y los consejos del boost
   if (ui) ui.refrescar();
 }
 // Cuenta atrás hasta el cambio de tramo (23:00 hora de Madrid). Solo en el tramo diario.
@@ -498,6 +499,36 @@ function desplazarVista() {
   else camera.setViewOffset(W, H, -Math.round((vc ? Math.min(300, W * 0.4) : Math.min(480, W * 0.48)) * 0.5), 0, W, H);
 }
 function quitarVista() { if (vistaClave) { vistaClave = ''; camera.clearViewOffset(); } }
+// Sensación de velocidad en los días nevados (sin nitro): copos estirados que pasan junto a la cámara y líneas en los bordes
+let ventisca = null;
+function crearVentisca() {
+  const N = 700, base = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) base[i] = Math.random();
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3));
+  const rayas = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false })); rayas.frustumCulled = false; scene.add(rayas);
+  const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none'; $('boostfx').after(cv);
+  return { N, base, geo, rayas, cv, g: cv.getContext('2d') };
+}
+function actualizarVentisca() {
+  if (!circuito.nieve) return;
+  if (!ventisca) ventisca = crearVentisca();
+  const { N, base, geo, rayas, cv, g } = ventisca, activo = estado === 'carrera';
+  const k = activo ? Math.max(0, Math.min(1, (coche.kmh - 30) / 120)) : 0;
+  const a = geo.attributes.position, c = camera.position, L = 36, H = 14;
+  const envolver = (v, centro, lado) => centro + ((((v - centro) % lado) + lado * 1.5) % lado) - lado / 2;
+  for (let i = 0; i < N; i++) {
+    const x = envolver(base[i * 3] * L, c.x, L), y = envolver(base[i * 3 + 1] * H, c.y + 2, H), z = envolver(base[i * 3 + 2] * L, c.z, L);
+    a.setXYZ(i * 2, x, y, z); a.setXYZ(i * 2 + 1, x + coche.vx * 0.07 * k, y + 0.07, z + coche.vz * 0.07 * k);   // más largo cuanto más rápido
+  }
+  a.needsUpdate = true; rayas.visible = estado !== 'menu';
+  const W = Math.round(innerWidth / 2), Hc = Math.round(innerHeight / 2); if (cv.width !== W || cv.height !== Hc) { cv.width = W; cv.height = Hc; }
+  g.clearRect(0, 0, W, Hc);
+  if (k < 0.15) return;
+  const cx = W / 2, cy = Hc * 0.5, R = Math.hypot(W, Hc) / 2;
+  for (let i = 0; i < 34; i++) {
+    const an = Math.random() * Math.PI * 2, r0 = R * (0.55 + Math.random() * 0.3), r1 = r0 + R * (0.12 + Math.random() * 0.3) * k, w = 0.6 + Math.random() * 2.2, nx = -Math.sin(an), ny = Math.cos(an);
+    g.fillStyle = 'rgba(255,255,255,' + (0.15 + Math.random() * 0.3) * k + ')'; g.beginPath(); g.moveTo(cx + Math.cos(an) * r0, cy + Math.sin(an) * r0); g.lineTo(cx + Math.cos(an) * r1 + nx * w, cy + Math.sin(an) * r1 + ny * w); g.lineTo(cx + Math.cos(an) * r1 - nx * w, cy + Math.sin(an) * r1 - ny * w); g.closePath(); g.fill();
+  }
+}
 function actualizarCamara(dt) {
   if (Q.has('top')) { const cx = (circuito.minX + circuito.maxX) / 2, cz = (circuito.minZ + circuito.maxZ) / 2, ext = Math.max(circuito.maxX - circuito.minX, circuito.maxZ - circuito.minZ); camera.position.set(cx, ext * 0.95, cz + 1); camera.up.set(0, 0, -1); camera.lookAt(cx, 0, cz); camera.fov = 45; camera.updateProjectionMatrix(); return; }
   if (estado === 'menu') {
@@ -517,20 +548,21 @@ function actualizarCamara(dt) {
   camRumbo = camInit ? camRumbo + dif * Math.min(1, dt * 5.5) : objetivo;
   const v = Math.min(1, coche.kmh / 220);
   const esc = 0.55 + 0.45 * circuito.regla.escala;
-  const dist = (7.6 + v * 2.2) * esc, alto = (2.9 + v * 0.5) * esc;
+  const rap = circuito.nieve ? Math.min(1, coche.kmh / 150) : 0;   // días sin nitro: cámara más baja y pegada, y más gran angular al correr
+  const dist = (circuito.nieve ? 6.5 + rap * 0.6 : 7.6 + v * 2.2) * esc, alto = (circuito.nieve ? 2.4 - rap * 0.3 : 2.9 + v * 0.5) * esc;
   const dx = -Math.sin(camRumbo) * dist, dz = -Math.cos(camRumbo) * dist;
   const tx = coche.x + dx, tz = coche.z + dz;
   let ty = coche.y + alto; const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
   if (!camInit) { camPos.set(tx, ty, tz); camInit = true; }
   else { camPos.x += (tx - camPos.x) * Math.min(1, dt * 14); camPos.z += (tz - camPos.z) * Math.min(1, dt * 14); camPos.y += (ty - camPos.y) * Math.min(1, dt * 8); }
   camera.position.copy(camPos);
-  const sacudida = (coche.fuera ? 0.05 : 0.012) * v + Math.min(0.5, coche.golpe * 0.04);
+  const sacudida = (coche.fuera ? 0.05 : 0.012) * v + rap * rap * 0.045 + Math.min(0.5, coche.golpe * 0.04);
   camera.position.x += (Math.random() - 0.5) * sacudida; camera.position.y += (Math.random() - 0.5) * sacudida;
   camMira.set(coche.x + Math.sin(camRumbo) * 9, coche.y + 1.15, coche.z + Math.cos(camRumbo) * 9);
   camera.lookAt(camMira);
   // en vertical hace falta más campo de visión vertical para ver igual de ancho
   const base = camera.aspect < 1 ? 60 + (1 - camera.aspect) * 38 : 60;
-  const fov = base + v * 14 + (coche.turbo > 0 ? 9 : 0);
+  const fov = base + (circuito.nieve ? rap * 30 : v * 14) + (coche.turbo > 0 ? 9 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
 }
 
@@ -648,6 +680,7 @@ function frame(ahora) {
   mundo.cielo.position.copy(camera.position);
 
   actualizarCamara(dt);
+  actualizarVentisca();
   // faros y llamas
   { const fx = Math.sin(coche.rumbo), fz = Math.cos(coche.rumbo);
     faro.position.set(coche.x + fx * 1.5, coche.y + 1.6, coche.z + fz * 1.5); faro.target.position.set(coche.x + fx * 28, coche.y, coche.z + fz * 28); faro.target.updateMatrixWorld();

@@ -22,24 +22,25 @@ const PALETAS = {
 
 export function construirMundo(circuito, renderer) {
   let pal = PALETAS[circuito.zona] || PALETAS['Alpine Forest'];
-  if (circuito.regla?.id === 'hielo') pal = { ...PALETAS['Alpine Forest'], a: 0xe9f1f7, b: 0xcddce8, pino: [0x3a6f77, 0x2f6068, 0x457d86], hoja: 0x9ec7d4, cielo: 0x6fb6ea, horiz: 0xe8f3fb, mont: 0x8fa6c4, nieve: true, sol: 0xf4f8ff };
+  const NV = circuito.regla?.id === 'hielo' || !!circuito.nieve;   // nieve: día de hielo o aspecto nevado
+  if (NV) pal = { ...PALETAS['Alpine Forest'], a: 0xe9f1f7, b: 0xcddce8, pino: [0x3a6f77, 0x2f6068, 0x457d86], hoja: 0x9ec7d4, cielo: 0x6fb6ea, horiz: 0xe8f3fb, mont: 0x8fa6c4, nieve: true, sol: 0xf4f8ff };
   if (circuito.regla?.id === 'nitro') pal = { ...pal, cielo: 0xd9733a, horiz: 0xffd9a0, sol: 0xffc27a };
   // ---------- estilo: carreras urbanas nocturnas con neón (por defecto); ?day lo quita ----------
   const EST = circuito.estilo || '';
   const NOCHE = EST ? EST === 'lluvia' : !circuito.dia;
   const NEON = NOCHE && EST !== 'lluvia';
   const AC = EST === 'atardecer' ? { a: 0xffb020, b: 0xff6a2a } : EST === 'lluvia' ? { a: 0xffa640, b: 0xff5a3c } : (ACENTOS[circuito.regla?.id] || ACENTOS.pura);
-  if (EST === 'atardecer' && circuito.regla?.id === 'hielo') pal = { ...pal, cielo: 0x2e4f9a, horiz: 0xffb78a, mont: 0x8a86b0, sol: 0xffc090 };
+  if (EST === 'atardecer' && NV) pal = { ...pal, cielo: 0x2e4f9a, horiz: 0xffb78a, mont: 0x8a86b0, sol: 0xffc090 };
   else if (EST === 'atardecer') pal = { ...pal, a: 0x8b7b3a, b: 0x6a6a35, pino: [0x2b4a2c, 0x223f2a, 0x32573a], hoja: 0xb2762f, cielo: 0x2e4f9a, horiz: 0xffa866, mont: 0x7a4f6a, nieve: false, sol: 0xffb070 };
   // bioma de desierto (cañón rojo): sin árboles, cactus, mesetas rojas y suelo árido; no cambia nada de la física (mismos obstáculos)
-  const DESIERTO = circuito.zona === 'Red Desert Rim' && circuito.regla?.id !== 'hielo' && (EST === '' || EST === 'atardecer');
+  const DESIERTO = circuito.zona === 'Red Desert Rim' && !NV && (EST === '' || EST === 'atardecer');
   if (DESIERTO) pal = EST === 'atardecer'
     ? { ...pal, a: 0xc98d52, b: 0xb06d3c, hoja: 0x8c9448, pino: [0x4f7a45, 0x446b3c, 0x5a8a4c], cielo: 0x2e4f9a, horiz: 0xffa866, mont: 0xa8453a, nieve: false, sol: 0xffb070 }
     : { ...pal, a: 0xd9a465, b: 0xc17c49, hoja: 0x8c9448, pino: [0x5a8a4a, 0x4f7c42, 0x66964f], cielo: 0x3f93e6, horiz: 0xf7e3c6, mont: 0xb85a3a, nieve: false, sol: 0xffe6b8 };
   if (EST === 'comic') pal = { ...pal, a: 0x59d36b, b: 0x3fb85a, pino: [0x1f9b5a, 0x16824b, 0x25b068], hoja: 0xffc83d, cielo: 0x2aa8ff, horiz: 0xbfeaff, mont: 0xff8a5c, nieve: false, sol: 0xffffff };
   if (EST === 'lluvia') pal = { ...pal, a: 0x1f2a30, b: 0x182126, pino: [0x14262a, 0x0f1f24, 0x1a2e32], hoja: 0x1d3a36, cielo: 0x070b14, horiz: 0x2a3446, mont: 0x1a2030, nieve: false, sol: 0x8899bb };
   else if (NOCHE) {
-    const hielo = circuito.regla?.id === 'hielo';
+    const hielo = NV;
     pal = { ...pal,
       a: hielo ? 0x6c8bb0 : 0x1d3a3c, b: hielo ? 0x55739a : 0x14292f,
       pino: hielo ? [0x2c5a78, 0x234c68, 0x356a88] : [0x113a40, 0x0c2f36, 0x17484c], hoja: hielo ? 0x7fb3cf : 0x1a5a52,
@@ -84,7 +85,7 @@ export function construirMundo(circuito, renderer) {
   const { ancho, alto, alt } = circuito.rej;
   const pos = new Float32Array(ancho * alto * 3), colv = new Float32Array(ancho * alto * 3);
   const cA = col(pal.a), cB = col(pal.b), cTierra = col(circuito.superficie === 'gravel' ? 0x8a7350 : 0x6f6a55), cRoca = col(DESIERTO ? 0xa4573a : 0x7d776c), tmp = new THREE.Color();
-  const NIEVE = circuito.regla?.id === 'hielo';   // día de hielo: carretera y caminos de tierra casi cubiertos de nieve
+  const NIEVE = NV;   // día de hielo: carretera y caminos de tierra casi cubiertos de nieve
   if (NIEVE) cTierra.set(NOCHE ? 0x8f9fb5 : 0xe6eef6);
   if (NOCHE) { cTierra.multiplyScalar(0.5); cRoca.multiplyScalar(0.5); }
   for (let gz = 0; gz < alto; gz++) {

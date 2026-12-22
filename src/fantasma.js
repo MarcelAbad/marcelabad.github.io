@@ -76,8 +76,16 @@ export function ponerFantasma(semilla, f) {   // f: { id, nombre, tiempo, p0, q,
   const l = cargarFantasmas(semilla).filter((x) => x.id !== f.id); l.unshift(f); guardarFantasmas(semilla, l);
 }
 export function quitarFantasma(semilla, id) { guardarFantasmas(semilla, cargarFantasmas(semilla).filter((x) => x.id !== id)); }
-export function activos() { try { const a = JSON.parse(localStorage.getItem('fantasmas-activos') || 'null'); return Array.isArray(a) ? a : ['yo']; } catch (e) { return ['yo']; } }
-export function ponerActivos(a) { try { localStorage.setItem('fantasmas-activos', JSON.stringify(a.slice(0, 3))); } catch (e) {} }
+// tu fantasma ('yo') se ve siempre salvo que lo apagues tú: antes se caía de la lista al añadir 3 fantasmas de otros (la lista es la misma todos los días)
+const conYo = (a) => [...a.filter((x) => x !== 'yo').slice(0, 2), 'yo'];
+export function activos() {
+  try {
+    const a = JSON.parse(localStorage.getItem('fantasmas-activos') || 'null'); if (!Array.isArray(a)) return ['yo'];
+    return localStorage.getItem('fantasma-yo-off') || a.slice(0, 3).includes('yo') ? a : conYo(a);
+  } catch (e) { return ['yo']; }
+}
+export function apagarYo(si) { try { if (si) localStorage.setItem('fantasma-yo-off', '1'); else localStorage.removeItem('fantasma-yo-off'); } catch (e) {} }
+export function ponerActivos(a) { try { localStorage.setItem('fantasmas-activos', JSON.stringify(a.indexOf('yo') > 2 ? conYo(a) : a.slice(0, 3))); } catch (e) {} }
 
 // ---------- compartir como texto ----------
 export function codigoDe(semilla, f) { return 'GH2.' + btoa(unescape(encodeURIComponent(JSON.stringify({ s: semilla, n: f.nombre, t: f.tiempo, p0: f.p0, q: f.q, c: f.n })))); }

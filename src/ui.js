@@ -8,7 +8,7 @@ import { banderaImg as bandera } from './cuenta.js';
 import { URL_JUEGO, crearCircuitoDelDia } from './config.js';
 import { reglaDelDia } from './reglas.js';
 import { semillaDeHoy } from './track.js';
-import { cargarFantasmas, ponerFantasma, quitarFantasma, activos, ponerActivos, codigoDe, leerCodigo, simularTrayectoria, codificar } from './fantasma.js';
+import { cargarFantasmas, ponerFantasma, quitarFantasma, activos, ponerActivos, apagarYo, codigoDe, leerCodigo, simularTrayectoria, codificar } from './fantasma.js';
 import { decodificar as decodRep } from './replay.js';
 
 const $ = (id) => document.getElementById(id);
@@ -303,7 +303,8 @@ export function crearUI(ctx) {
       activar(gid); toast('👻 ' + t('gh_added', r.nombre || 'Ghost', fmtTiempo(r.tiempo)), 3600);
     } catch (e) { toast(t('gh_fail')); }
   }
-  function activar(id) { let a = activos().filter((x) => x !== id); a.unshift(id); ponerActivos(a); ctx.recargarFantasmas(); if (tab === 'ranking' || tab === 'amigos') pintar(); }
+  const vivos = () => { const l = cargarFantasmas(semilla); return activos().filter((x) => l.some((g) => g.id === x)); };   // sin los de otros días
+  function activar(id) { let a = vivos().filter((x) => x !== id); a.unshift(id); ponerActivos(a); ctx.recargarFantasmas(); if (tab === 'ranking' || tab === 'amigos') pintar(); }
 
   // ---------- PERFIL ----------
   function pintarPerfil() {
@@ -395,7 +396,7 @@ export function crearUI(ctx) {
       if (r.ok) { sonido.pip('compra'); perfil.equipar(sel.cat, sel.id); delete ui.previas[sel.cat]; ctx.reconstruir(); toast('✓ ' + nombreDe(x.n)); (r.logros || []).forEach((l, i) => setTimeout(() => toast('🏅 ' + l.n[idiomaActual() === 'es' ? 0 : 1] + '  +' + l.monedas + ' ' + MON, 3200), 900 + i * 1200)); }
       pintar(); return;
     }
-    if (b.dataset.gh) { const id = b.dataset.gh; let a = activos(); if (a.includes(id)) a = a.filter((x) => x !== id); else { if (a.length >= 3) { toast(t('gh_max')); return; } a.unshift(id); } ponerActivos(a); ctx.recargarFantasmas(); pintar(); return; }
+    if (b.dataset.gh) { const id = b.dataset.gh; let a = vivos(); if (id === 'yo') apagarYo(a.includes(id)); if (a.includes(id)) a = a.filter((x) => x !== id); else { if (a.length >= 3) { toast(t('gh_max')); return; } a.unshift(id); } ponerActivos(a); ctx.recargarFantasmas(); pintar(); return; }
     if (b.dataset.ghdel) { quitarFantasma(semilla, b.dataset.ghdel); ponerActivos(activos().filter((x) => x !== b.dataset.ghdel)); ctx.recargarFantasmas(); pintar(); return; }
     if (b.dataset.ghonline) { fantasmaOnline(b.dataset.ghonline); return; }
     if (b.dataset.delamigo) { perfil.d.amigos = perfil.d.amigos.filter((a) => a.id !== b.dataset.delamigo); perfil.guardar(); online.amistad(perfil, b.dataset.delamigo, 'quitar').then(cargarSocial); pintar(); return; }

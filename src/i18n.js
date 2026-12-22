@@ -59,6 +59,7 @@ const T = {
 };
 // reglas del día (los nombres y descripciones vienen en inglés de reglas.js)
 T.es.rules = {
+  sinnitro: ['SIN NITRO', 'Nieve y sin nitro. Solo tú y el derrape.'],
   pura: ['DÍA PURO', 'Sin regla hoy. Conducción pura.'], hielo: ['CARRETERA DE HIELO', 'Todo resbala. El derrape es tu amigo.'], nitro: ['DÍA DE NITRO', 'Más potencia y más velocidad; menos tiempo para pensar.'],
   pequeno: ['COCHE PEQUEÑO', 'Tu coche es diminuto. Cuélate por donde nadie cabe.'], sinfreno: ['SIN FRENOS', 'Los frenos han desaparecido. Usa el freno de mano.'], derrape: ['DERRAPE O NADA', 'Vas lento en recta. Derrapa para cargar el turbo: es tu única velocidad.'], turbo: ['TURBO INFINITO', 'El turbo no se acaba nunca. Mantenlo y vuela.'], noche: ['CARRERA NOCTURNA', 'Sin luz. Solo los faros te enseñan el camino.'], gigante: ['COCHE GIGANTE', 'Tu coche es enorme. Cuélate por las curvas.']
 };
