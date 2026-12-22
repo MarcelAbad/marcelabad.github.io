@@ -14,10 +14,10 @@ export function construirRueda(giro, dis, r, w, sg, M) {
   const poner = (g, mat, sombra = false) => { const m = new THREE.Mesh(g, mat); m.castShadow = sombra; giro.add(m); return m; };
   // neumático: flanco abombado, hombro redondo y tres canales en la banda
   const h = r - rr;
-  poner(torno([[rr, -hw * 0.86], [rr + h * 0.45, -hw], [r - h * 0.22, -hw * 0.97], [r - 0.006, -hw * 0.8], [r, -hw * 0.56], [r - 0.022, -hw * 0.52], [r - 0.022, -hw * 0.42], [r, -hw * 0.38], [r, -hw * 0.07], [r - 0.022, -hw * 0.04], [r - 0.022, hw * 0.04], [r, hw * 0.07], [r, hw * 0.38], [r - 0.022, hw * 0.42], [r - 0.022, hw * 0.52], [r, hw * 0.56], [r - 0.006, hw * 0.8], [r - h * 0.22, hw * 0.97], [rr + h * 0.45, hw], [rr, hw * 0.86]], sg), M.mNeum, true);
+  poner(torno([[rr, -hw + 0.004], [rr + h * 0.45, -hw], [r - h * 0.22, -hw * 0.97], [r - 0.006, -hw * 0.8], [r, -hw * 0.56], [r - 0.022, -hw * 0.52], [r - 0.022, -hw * 0.42], [r, -hw * 0.38], [r, -hw * 0.07], [r - 0.022, -hw * 0.04], [r - 0.022, hw * 0.04], [r, hw * 0.07], [r, hw * 0.38], [r - 0.022, hw * 0.42], [r - 0.022, hw * 0.52], [r, hw * 0.56], [r - 0.006, hw * 0.8], [r - h * 0.22, hw * 0.97], [rr + h * 0.45, hw], [rr, hw - 0.004], [rr, -hw + 0.004]], sg), M.mNeum, true);   // cerrado también por dentro
   poner(torno([[rr + h * 0.52, hw - 0.004], [rr + h * 0.57, hw + 0.004], [rr + h * 0.62, hw - 0.004]], sg), M.mDisco2);   // nervio del flanco
   // barril, disco de freno ventilado y labio
-  poner(torno([[0.001, -hw * 0.55], [rr * 0.93, -hw * 0.5], [rr * 0.95, xf - 0.02]], sg), M.mDisco2);
+  poner(torno([[0.001, -hw * 0.55], [rr * 0.96, -hw * 0.55], [rr * 0.995, xf - 0.02]], sg), M.mDisco2);
   poner(torno([[rr * 0.3, xf - 0.115], [rr * 0.74, xf - 0.11], [rr * 0.74, xf - 0.095], [rr * 0.3, xf - 0.09]], sg), M.mDisco);
   const labio = (mat) => poner(torno([[rr * 1.0, xf - 0.05], [rr * 1.02, xf + 0.016], [rr * 0.975, xf + 0.024], [rr * 0.94, xf + 0.012], [rr * 0.9, xf - 0.012], [rr * 0.89, xf - 0.05]], sg, 48), mat);
 

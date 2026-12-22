@@ -11,6 +11,18 @@ import { montarRaptor, aleronRaptor } from './raptor.js';
 import { montarF1, aleronF1 } from './f1.js';
 import { montarBuggy, aleronBuggy } from './buggy.js';
 
+// pinza de freno: un arco que abraza el disco, siempre dentro de la llanta (nunca llega al neumático)
+const MAT_PINZA = new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.4 });
+function pinzaFreno(d, sg) {
+  const rr = d.r * 0.73, a0 = 0.6, a1 = 1.55, forma = new THREE.Shape();   // ángulos medidos desde arriba hacia el morro
+  forma.absarc(0, 0, rr * 0.8, a0, a1, false); forma.absarc(0, 0, rr * 0.52, a1, a0, true);
+  const g = new THREE.ExtrudeGeometry(forma, { depth: 0.04, bevelEnabled: false, curveSegments: 10 });
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const u = p.getX(i), v = p.getY(i), z = p.getZ(i); p.setXYZ(i, sg * (d.w / 2 - 0.155 + z), u, v); }
+  if (sg < 0) for (const at of Object.values(g.attributes)) { const q = at.array, n = at.itemSize; for (let i = 0; i < at.count; i += 3) for (let k = 0; k < n; k++) { const x = (i + 1) * n + k, y = (i + 2) * n + k, t = q[x]; q[x] = q[y]; q[y] = t; } }
+  g.computeVertexNormals(); return new THREE.Mesh(g, MAT_PINZA);
+}
+
 // Une todas las piezas fijas del cuerpo que comparten material en una sola malla: de ~140 llamadas de dibujo a ~40
 function fusionar(grupo) {
   grupo.updateMatrixWorld(true);
@@ -595,9 +607,9 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
 
   // ruedas: cada coche con su tamaño de neumático; la llanta queda hundida en el neumático
   const ruedas = [];
-  const mNeum = new THREE.MeshStandardMaterial({ color: 0x0f0f12, roughness: 0.9 });
+  const mNeum = new THREE.MeshStandardMaterial({ color: 0x0f0f12, roughness: 0.9, side: THREE.DoubleSide });
   const mLlanta = new THREE.MeshStandardMaterial({ color: llantas, roughness: 0.22, metalness: 0.9, envMap: ENTORNO || null, envMapIntensity: 1.4 });
-  const mDisco = new THREE.MeshStandardMaterial({ color: 0x8a8d94, roughness: 0.35, metalness: 0.9 }), mDisco2 = new THREE.MeshStandardMaterial({ color: 0x121216, roughness: 0.7 });
+  const mDisco = new THREE.MeshStandardMaterial({ color: 0x8a8d94, roughness: 0.35, metalness: 0.9 }), mDisco2 = new THREE.MeshStandardMaterial({ color: 0x121216, roughness: 0.7, side: THREE.DoubleSide });   // se ve el interior del barril en diagonal
   const mTuerca = new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.3, metalness: 0.7, envMap: ENTORNO || null });
   for (const [sg, delantera] of [[-1, true], [1, true], [-1, false], [1, false]]) {
     const d = defRueda(delantera);
@@ -605,7 +617,7 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
     const giro = new THREE.Group();
     construirRueda(giro, rines, d.r, d.w, sg, { mNeum, mLlanta, mDisco, mDisco2, mCromo, mTuerca });
     fusionar(giro); pivote.add(giro);
-    const pinza = new THREE.Mesh(new THREE.BoxGeometry(0.05, d.r * 0.42, 0.2), new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.4 })); pinza.position.set(sg * (d.w / 2 - 0.15), d.r * 0.22, d.r * 0.42); pivote.add(pinza);
+    pivote.add(pinzaFreno(d, sg));
     if (M.aroRojo) { const aro = new THREE.Mesh(new THREE.TorusGeometry(d.r * 0.8, 0.012, 8, 48), new THREE.MeshStandardMaterial({ color: 0xe0231a, roughness: 0.6 })); aro.position.x = sg * (d.w / 2 + 0.003); aro.rotation.y = Math.PI / 2; pivote.add(aro); }
     raiz.add(pivote);
     ruedas.push({ pivote, giro, delantera, r: d.r, w: d.w });

@@ -1,5 +1,5 @@
 // Service worker de SIDEWAYS: primero red, y si no hay conexión, lo último que se descargó (así el juego abre sin internet).
-const V = 'sideways-v51';
+const V = 'sideways-v52';
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== V) await caches.delete(k); await self.clients.claim(); })()); });
 self.addEventListener('fetch', (e) => {
