@@ -27,6 +27,7 @@ export const OBJETOS = [
   o('coche', 'rally', 'Rally clásico', 'Classic rally', 0, 1, 'rally'), o('coche', 'cupe', 'Hipercoche', 'Hypercar', 800, 3, 'cupe'),
   o('coche', 'pickup', 'Pickup 4x4', 'Pickup 4x4', 1000, 4, 'pickup'), o('coche', 'buggy', 'Buggy de dunas', 'Dune buggy', 1200, 5, 'buggy'),
   o('coche', 'f1', 'Monoplaza F1', 'F1 car', 2000, 8, 'f1'),
+  ex('coche', 'skyline', 'Skyline R34', 'Skyline R34', 'skyline', 'Gana 5 días: sé el 1º del ranking', 'Win 5 days: finish #1 in the ranking', (p) => (p.stats.victorias || 0) >= 5, (p) => [Math.min(p.stats.victorias || 0, 5), 5]),
   // pintura
   o('pintura', 'blanco', 'Blanco perla', 'Pearl white', 0, 1, 0xf4f4f0), o('pintura', 'rojo', 'Rojo rally', 'Rally red', 0, 1, 0xd4261c),
   o('pintura', 'negro', 'Negro noche', 'Midnight', 0, 1, 0x1b1d24), o('pintura', 'azul', 'Azul cielo', 'Sky blue', 0, 1, 0x2f7fe0),
@@ -74,8 +75,6 @@ export const OBJETOS = [
   // EXCLUSIVOS DE FIDELIDAD: (aún ninguno; se diseñan con Marcel) usar ex(cat, id, es, en, valor, reqEs, reqEn, ok(perfil), prog(perfil))
 ];
 
-// Skyline: aún sin desbloqueo decidido; solo aparece en el modo prueba (?todo)
-if (typeof location !== 'undefined' && /[?&]todo\b/.test(location.search)) OBJETOS.splice(OBJETOS.findIndex((x) => x.cat === 'coche' && x.id === 'f1') + 1, 0, o('coche', 'skyline', 'Skyline R34', 'Skyline R34', 2500, 10, 'skyline'));
 
 export const POR_ID = Object.fromEntries(OBJETOS.map(x => [x.cat + ':' + x.id, x]));
 export const clave = (cat, id) => cat + ':' + id;

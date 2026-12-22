@@ -794,8 +794,9 @@ async function sincronizarVictorias() {
     const r = await online.historico(50); if (!r || !r.ok || !Array.isArray(r.top)) return;
     const f = r.top.find((x) => x.id === perfil.d.id), n = f ? Number(f.victorias) || 0 : 0, s = perfil.d.stats;
     if (n > (s.victorias || 0)) {
-      const primera = !(s.victorias > 0); s.victorias = n; perfil.guardar();
+      const primera = !(s.victorias > 0), skyline = n >= 5 && !(s.victorias >= 5); s.victorias = n; perfil.guardar();
       ui.toast(primera ? (idiomaActual() === 'es' ? '🏆 ¡Has ganado un día! Pintura <b>Oro de campeón</b> desbloqueada' : '🏆 You won a day! <b>Champion gold</b> paint unlocked') : '🏆 ' + n + (idiomaActual() === 'es' ? ' victorias' : ' wins'), 5000);
+      if (skyline) setTimeout(() => ui.toast(idiomaActual() === 'es' ? '🏆 ¡5 días ganados! <b>Skyline R34</b> desbloqueado en el garaje' : '🏆 5 days won! <b>Skyline R34</b> unlocked in your garage', 6000), primera ? 5200 : 0);
     }
   } catch (e) {}
 }
