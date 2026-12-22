@@ -421,7 +421,7 @@ function reiniciarFantasmas() {
     const d = lista.find((x) => x.id === id); if (!d) return;
     try {
       const pts = decodificarTray(d), m = crearCoche(opcionesFantasma(i)); m.raiz.scale.setScalar(circuito.regla.escala);
-      m.raiz.traverse((x) => { if (x.isMesh) { if (x.material.blending === THREE.AdditiveBlending) { x.visible = false; return; } x.castShadow = false; const o = x.material; x.material = new THREE.MeshLambertMaterial({ color: GRIS_FANT, transparent: true, opacity: 0.45, depthWrite: false }); } });
+      m.raiz.traverse((x) => { if (x.isMesh) { if (x.material.blending === THREE.AdditiveBlending || x.renderOrder === 2) { x.visible = false; return; } x.castShadow = false; const o = x.material; x.material = new THREE.MeshLambertMaterial({ color: GRIS_FANT, transparent: true, opacity: 0.45, depthWrite: false }); } });
       m.raiz.visible = false; scene.add(m.raiz);
       { const nom = (d.id === 'yo' ? (perfil.d.nombre || t('gh_you')) : (d.nombre || 'Ghost')); const col = '#' + (i === 0 ? 'ffffff' : (COLORES_FANT[i % 4] || 0x35d0ff).toString(16).padStart(6, '0')); m.raiz.add(etiquetaNombre('👻 ' + nom, col)); }
       fantasmas.push({ pts, nombre: d.nombre, tiempo: d.tiempo, malla: m.raiz, m, pos: {}, ult: null });

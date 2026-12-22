@@ -73,7 +73,7 @@ function loft(sec, material, { sub = 6, iter = 2 } = {}) {
   const cap = (k, inv) => { let cx = 0, cy = 0; for (let e = 0; e < m; e++) { cx += pos[(k * m + e) * 3]; cy += pos[(k * m + e) * 3 + 1]; } const ci = pos.length / 3; pos.push(cx / m, cy / m, rings[k][0]); for (let e = 0; e < m; e++) { const e2 = (e + 1) % m; inv ? idx.push(ci, k * m + e2, k * m + e) : idx.push(ci, k * m + e, k * m + e2); } };
   cap(0, false); cap(rings.length - 1, true);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, material); mesh.castShadow = true; return mesh;
+  const mesh = new THREE.Mesh(g, material); mesh.castShadow = true; mesh.userData.loft = true; return mesh;
 }
 
 // semianchura de la carrocería a una z y una altura dadas (para colocar las ruedas pegadas al costado, sin comerse la carrocería)
@@ -196,7 +196,8 @@ v2('rally', {
   capo: [1.0, 1.34, 0.95, 0.2], deckY: 1.08, alZa: -1.95, alW: 0.92, rueda: { r: 0.39, w: 0.34, zF: 1.3, zT: -1.28, sal: 0.3 }
 });
 v2('cupe', {
-  extras2: 'cupe', sinDecal: [[-0.93, -0.17, 0.43, 0.66], [0.74, 1.16, 0.43, 0.58]], cubre: 0.07, aletas: false, pozos: false,   // Lamborghini Huracán Performante: cuña muy baja, morro afilado, cabina adelantada, parabrisas muy inclinado, zaga ancha
+  extras2: 'cupe', ventana: [-0.16, 0.74], banda: [0.34, 0.72], num: { ...MODELOS.cupe.num, s: 0.33 }, cubre: 0.07,   // las pegatinas van entre las dos tomas de aire del costado
+  aletas: false, pozos: false,   // Lamborghini Huracán Performante: cuña muy baja, morro afilado, cabina adelantada, parabrisas muy inclinado, zaga ancha
   dN: 0.3,
   cuerpo: [[2.55, 0.62, 0.3, 0.7, 0.42, 0.46, 0.5], [2.0, 0.86, 0.24, 0.98, 0.5, 0.72, 0.6], [1.3, 0.98, 0.22, 1.08, 0.58, 0.84, 0.7], [0.5, 1.02, 0.22, 1.12, 0.64, 0.82, 0.78], [-0.5, 1.04, 0.22, 1.14, 0.7, 0.8, 0.84], [-1.2, 1.06, 0.24, 1.16, 0.76, 0.78, 0.88], [-1.85, 1.0, 0.28, 1.1, 0.76, 0.72, 0.86], [-2.25, 0.84, 0.32, 0.94, 0.7, 0.62, 0.78]],
   cabina: [[1.0, 0.8, 0.68, 0.76, 0.72, 0.6, 0.76], [0.35, 0.84, 0.68, 0.82, 0.78, 0.52, 1.16], [-0.45, 0.84, 0.68, 0.86, 0.82, 0.54, 1.12], [-1.45, 0.9, 0.68, 0.9, 0.84, 0.72, 0.86]],
@@ -214,6 +215,7 @@ v2('buggy', {   // Buggy de dunas: chasis tubular, sin carrocería, ruedas enorm
 v2('f1', {
   cuerpo: MODELOS.f1.cuerpo.map((q) => q[0] <= -1.0 ? [q[0], q[1] * 1.3, q[2], q[3] * 1.3, q[4], q[5] * 1.45, q[6]] : q),   // zaga más ancha
   extra: MODELOS.f1.extra.map((sec) => sec.map((q) => q[0] <= -1.0 ? [q[0], q[1] * 1.3, q[2], q[3] * 1.3, q[4], q[5] * 1.45, q[6]] : q)),
+  banda: [0.23, 0.46], ventana: [-0.75, 0.85],
   extras2: 'f1',   // Fórmula 1 moderno: morro largo y estrecho, ruedas anchas
   rueda: { rF: 0.35, wF: 0.34, xF: 0.95, zF: 1.55, rT: 0.42, wT: 0.5, xT: 0.95, zT: -1.38 }
 });
@@ -265,8 +267,8 @@ function llamarada(g, x, y, largo, alto, col, col2, borde) {
   g.bezierCurveTo(x + largo * 0.78, y - alto * 0.55, x + largo * 0.58, y - alto * 0.38, x + largo * 0.5, y - alto * 0.12);
   g.bezierCurveTo(x + largo * 0.35, y - alto * 0.3, x + largo * 0.2, y - alto * 0.14, x, y); g.closePath(); g.fill(); g.stroke();
 }
-// Lienzo del costado: 1100 x 200 (misma proporción que el plano 3.3 x 0.6 m). Frente a la IZQUIERDA (lado derecho del coche); espejo = true para el izquierdo.
-const LW = 1100, LH = 200;
+// Las pegatinas se dibujan al tamaño real de cada hueco (PPM píxeles por metro) y luego se pegan a la chapa.
+const PPM = 520;
 function lengua(g, x, y, len, h, c, c2, borde, lw = 6) {      // una lengua de fuego: base en (x,y), punta que se curva hacia arriba
   const gr = g.createLinearGradient(x, y, x + len, y - h); gr.addColorStop(0, c); gr.addColorStop(0.5, c); gr.addColorStop(1, c2);
   g.fillStyle = gr; g.strokeStyle = borde; g.lineWidth = lw; g.lineJoin = 'round';
@@ -277,81 +279,120 @@ function lengua(g, x, y, len, h, c, c2, borde, lw = 6) {      // una lengua de f
   g.bezierCurveTo(x + len * 0.42, y - h * 0.3, x + len * 0.2, y - h * 0.16, x, y); g.closePath(); g.fill(); g.stroke();
 }
 function estrella(g, x, y, r, c, borde) { g.beginPath(); for (let i = 0; i < 10; i++) { const an = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; g.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } g.closePath(); g.fillStyle = c; g.fill(); if (borde) { g.strokeStyle = borde; g.lineWidth = 4; g.lineJoin = 'round'; g.stroke(); } }
-function dibujoLado(tipo, hex, espejo, huecos = [], vent = [0, LW]) {   // vent = tramo de costado libre entre las ruedas (u0, u1) en el lienzo final
-  const [cv, g] = lienzo(LW, LH), c = '#' + new THREE.Color(hex).getHexString(), d = oscuro(hex, 0.35), l = claro(hex, 0.6);
-  if (espejo) { g.translate(LW, 0); g.scale(-1, 1); }
-  g.lineCap = 'round'; g.lineJoin = 'round'; g.translate(0, -34);   // sube el dibujo: la parte baja queda tapada por el faldón
-  const fundido = (x0, x1) => { const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); return gr; };
-  const W0 = Math.max(60, vent[1] - vent[0]), W = Math.max(W0, ['rayo', 'garras', 'llamas'].includes(tipo) ? 680 : 470), X0 = (espejo ? LW - vent[1] : vent[0]) + W0 - W;   // si el hueco es corto (buggy) el dibujo se alarga hacia las ruedas, que lo recortan   // el dibujo se adapta al hueco entre las ruedas de cada coche
-  if (['llamas', 'rayo', 'tribal'].includes(tipo)) { g.translate(X0, 0); g.scale(W / LW, 1); }
+// encaja un dibujo de medidas (x0, y0, w, h) en el lienzo sin deformarlo (como mucho un 35 % más ancho)
+function encajar(g, W, H, x0, y0, w, h, ax = 0.5) {
+  const k = Math.min(W / w, H / h) * 0.96, kx = Math.min(W / w * 0.96, k * 1.35);
+  g.translate((W - w * kx) * ax, (H - h * k) / 2); g.scale(kx, k); g.translate(-x0, -y0);
+}
+function garra(g, x, y, len, ang, ancho, c, d) {
+  g.save(); g.translate(x, y); g.rotate(ang); g.beginPath();
+  g.moveTo(0, -ancho * 0.5); g.quadraticCurveTo(len * 0.45, -ancho * 0.95, len, 0); g.quadraticCurveTo(len * 0.55, ancho * 0.05, 0, ancho * 0.5); g.closePath();
+  g.fillStyle = c; g.fill(); g.lineWidth = 3; g.strokeStyle = d; g.stroke();
+  g.beginPath(); g.moveTo(len * 0.1, -ancho * 0.1); g.quadraticCurveTo(len * 0.5, -ancho * 0.28, len * 0.9, 0); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke(); g.restore();
+}
+const CORRIDAS = ['doble', 'lateral', 'completa'];   // las franjas van de rueda a rueda (por debajo del dorsal); los dibujos, en el hueco libre
+// Costado: u = 0 delante, u = W detrás (en el lado izquierdo queda en espejo, como en los coches de verdad)
+function dibujoLado(tipo, hex, W, H) {
+  const [cv, g] = lienzo(W, H), c = '#' + new THREE.Color(hex).getHexString(), d = oscuro(hex, 0.35), l = claro(hex, 0.6);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const banda = (y0, y1, col) => { g.fillStyle = col; g.fillRect(0, H * y0, W, H * (y1 - y0)); };
   switch (tipo) {
-    case 'doble': {   // dos bandas anchas de rally con filete blanco y fino, de punta a punta
-      g.fillStyle = c; g.fillRect(0, 64, LW, 30); g.fillRect(0, 118, LW, 30);
-      g.fillStyle = '#ffffff'; g.fillRect(0, 100, LW, 6); g.fillStyle = d; g.fillRect(0, 154, LW, 5);
-      g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(0, 64, LW, 4); g.fillRect(0, 118, LW, 4);
+    case 'doble': banda(0.16, 0.42, c); banda(0.47, 0.53, '#ffffff'); banda(0.58, 0.84, c); banda(0.89, 0.93, d); break;
+    case 'completa': banda(0.06, 0.11, '#ffffff'); banda(0.17, 0.76, c); banda(0.17, 0.22, l); banda(0.76, 0.84, d); break;
+    case 'lateral': {
+      const curva = (dy) => { g.moveTo(0, H * (0.76 + dy)); g.bezierCurveTo(W * 0.3, H * (0.7 + dy), W * 0.62, H * (0.5 + dy), W, H * (0.3 + dy)); };
+      g.fillStyle = c; g.beginPath(); curva(0); g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = H * 0.04; g.beginPath(); curva(-0.11); g.stroke(); g.strokeStyle = d; g.lineWidth = H * 0.025; g.beginPath(); curva(0); g.stroke();
       break; }
-    case 'lateral': {   // franja de falda: sube hacia la rueda trasera, con filete claro y fino
-      g.fillStyle = c; g.beginPath(); g.moveTo(0, 230); g.lineTo(0, 168); g.bezierCurveTo(300, 150, 620, 118, LW, 86); g.lineTo(LW, 230); g.closePath(); g.fill();
-      g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 154); g.bezierCurveTo(300, 136, 620, 104, LW, 72); g.stroke();
-      g.strokeStyle = d; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 168); g.bezierCurveTo(300, 150, 620, 118, LW, 86); g.stroke();
-      break; }
-    case 'completa': {   // librea de línea de cintura: banda ancha con bordes y filete
-      g.fillStyle = c; g.fillRect(0, 56, LW, 84); g.fillStyle = d; g.fillRect(0, 140, LW, 9); g.fillStyle = '#ffffff'; g.fillRect(0, 47, LW, 5); g.fillStyle = l; g.fillRect(0, 56, LW, 6);
-      break; }
-    case 'llamas': {
-      const c2 = '#ffd21a';
-      [[20, 214, 900, 190], [150, 214, 820, 150], [300, 214, 700, 118], [450, 214, 560, 88]].forEach(([x, y, len, h], i) => lengua(g, x, y, len, h, i % 2 ? '#ff6a1a' : c, i % 2 ? '#ffe45a' : c2, d));
+    case 'llamas': encajar(g, W, H, 14 * 0.62, 18, 912 * 0.62, 204, 0); g.scale(0.62, 1); {
+      [[20, 214, 900, 190], [150, 214, 820, 150], [300, 214, 700, 118], [450, 214, 560, 88]].forEach(([x, y, len, h], i) => lengua(g, x, y, len, h, i % 2 ? '#ff6a1a' : c, i % 2 ? '#ffe45a' : '#ffd21a', d));
       [[60, 216, 660, 110], [220, 216, 560, 78], [380, 216, 430, 54]].forEach(([x, y, len, h]) => lengua(g, x, y, len, h, '#ffb01a', '#fff6c8', 'rgba(0,0,0,0)', 0));
-      break; }
-    case 'rayo': g.fillStyle = c; g.strokeStyle = d; g.lineWidth = 7; g.beginPath(); g.moveTo(230, 12); g.lineTo(640, 12); g.lineTo(520, 88); g.lineTo(780, 88); g.lineTo(330, 190); g.lineTo(450, 112); g.lineTo(190, 112); g.closePath(); g.fill(); g.stroke(); g.strokeStyle = l; g.lineWidth = 3; g.beginPath(); g.moveTo(250, 28); g.lineTo(600, 28); g.stroke(); break;
-    case 'damero': {   // cinta de meta a cuadros que se funde hacia delante
-      const s = 24, nk = Math.max(6, Math.floor(W / s) - 1); for (let r = 0; r < 4; r++) for (let k = 0; k < nk; k++) { const x = X0 + W - 6 - (k + 1) * s; g.globalAlpha = Math.max(0, Math.min(1, 1.2 - k / nk)); g.fillStyle = (r + k) % 2 ? '#ffffff' : c; g.fillRect(x, 64 + r * s, s, s); }
-      g.globalAlpha = 1; g.fillStyle = d; g.fillRect(X0 + W - 6 - nk * s, 64 + 4 * s + 4, nk * s, 4);
-      break; }
-    case 'tribal': g.fillStyle = c; g.strokeStyle = d; g.lineWidth = 5;
+    } break;
+    case 'rayo': encajar(g, W, H, 184, 6, 602, 190); g.fillStyle = c; g.strokeStyle = d; g.lineWidth = 7; g.beginPath(); g.moveTo(230, 12); g.lineTo(640, 12); g.lineTo(520, 88); g.lineTo(780, 88); g.lineTo(330, 190); g.lineTo(450, 112); g.lineTo(190, 112); g.closePath(); g.fill(); g.stroke(); g.strokeStyle = l; g.lineWidth = 4; g.beginPath(); g.moveTo(250, 28); g.lineTo(600, 28); g.stroke(); break;
+    case 'tribal': encajar(g, W, H, 44 * 0.45, 34, 962 * 0.45, 152); g.scale(0.45, 1); g.fillStyle = c; g.strokeStyle = d; g.lineWidth = 6;
       for (const [y0, k, x1] of [[100, 1, 1000], [150, 0.75, 860]]) { g.beginPath(); g.moveTo(50, y0 + 10); g.bezierCurveTo(250, y0 - 100 * k, 520, y0 + 20, x1, y0 - 60 * k); g.bezierCurveTo(700, y0 + 10 * k, 420, y0 + 70 * k, 220, y0 + 40 * k); g.bezierCurveTo(160, y0 + 30, 100, y0 + 30, 50, y0 + 10); g.closePath(); g.fill(); g.stroke(); }
       break;
-    case 'garras': {   // zarpazos reales: cuatro cortes curvados que nacen anchos y acaban en punta, con salpicaduras
-      const zarpa = (x, y, len, ang, ancho) => {
-        g.save(); g.translate(x, y); g.rotate(ang); g.beginPath();
-        g.moveTo(0, -ancho * 0.5); g.quadraticCurveTo(len * 0.45, -ancho * 0.95, len, 0);
-        g.quadraticCurveTo(len * 0.55, ancho * 0.05, 0, ancho * 0.5); g.closePath();
-        g.fillStyle = c; g.fill(); g.lineWidth = 3; g.strokeStyle = d; g.stroke();
-        g.beginPath(); g.moveTo(len * 0.1, -ancho * 0.1); g.quadraticCurveTo(len * 0.5, -ancho * 0.28, len * 0.9, 0); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke();   // brillo del corte
-        g.restore();
-      };
-      [[0, 0, 170, 30], [0.14, 8, 180, 34], [0.28, 2, 176, 32], [0.42, 10, 150, 26]].forEach(([fxx, dy, len, an]) => zarpa(X0 + W * (0.3 + fxx * 0.9), 8 + dy, len, 1.0, an));
-      
-      g.fillStyle = c; for (const [x, y, r] of [[X0 + W * 0.45, 170, 7], [X0 + W * 0.6, 150, 5], [X0 + W * 0.9, 168, 6], [X0 + W * 0.97, 130, 5]]) { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 1.6, y + r); g.lineTo(x - r * 0.6, y + r * 0.6); g.closePath(); g.fill(); }
-      break; }
-    case 'estrellas': {   // lluvia de estrellas que se hace pequeña hacia delante
-      const pts = [[1040, 96, 40], [940, 150, 26], [880, 70, 30], [790, 128, 22], [700, 88, 34], [610, 150, 20], [540, 74, 24], [470, 124, 30], [380, 88, 18], [310, 148, 22], [230, 100, 16], [140, 128, 14], [70, 90, 12]];
-      const fx = (x) => X0 + (x / LW) * W; pts.forEach(([x, y, r]) => estrella(g, fx(x), y, Math.min(r, 8 + r * 0.55), c, d)); g.fillStyle = l; for (const [x, y] of [[990, 150], [820, 98], [660, 130], [420, 70], [270, 120]]) g.fillRect(fx(x), y, 5, 5);
-      break; }
-    case 'velocidad': {   // estelas de velocidad que nacen en la cola y se desvanecen hacia delante
-      [[56, 12, 1.0], [82, 18, 0.85], [114, 10, 0.95], [138, 20, 0.7], [170, 12, 0.9], [194, 14, 0.55]].forEach(([y, h, f]) => { const len = W * f * 1.15, x0 = X0 + W, gr = g.createLinearGradient(x0, 0, x0 - len, 0); gr.addColorStop(0, c); gr.addColorStop(0.7, c); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr;
-        g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 - len, y + h / 2); g.lineTo(x0, y + h); g.closePath(); g.fill(); });
-      break; }
+    case 'garras': encajar(g, W, H, -5, -18, 420, 215);
+      [[25, 8, 190, 34], [105, 0, 215, 40], [190, 4, 210, 38], [280, 16, 170, 30]].forEach(([x, y, len, an]) => garra(g, x, y, len, 1.02, an, c, d));
+      g.fillStyle = c; for (const [x, y, r] of [[95, 180, 8], [190, 160, 5], [345, 182, 7], [395, 130, 6]]) { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 1.6, y + r); g.lineTo(x - r * 0.6, y + r * 0.6); g.closePath(); g.fill(); }
+      break;
+    case 'estrellas': encajar(g, W, H, 0, 0, 500, 200);
+      for (const [x, y, r] of [[440, 72, 56], [350, 142, 40], [285, 60, 34], [212, 122, 29], [140, 68, 22], [88, 140, 18], [32, 90, 13]]) estrella(g, x, y, r, c, d);
+      g.fillStyle = l; for (const [x, y] of [[480, 170], [380, 28], [245, 176], [176, 30], [56, 40]]) g.fillRect(x, y, 8, 8);
+      break;
+    case 'damero': { const s = H / 5.4, n = Math.ceil(W / s);
+      for (let k = 0; k < n; k++) for (let r = 0; r < 4; r++) { g.globalAlpha = Math.max(0, Math.min(1, 1.25 - k / n)); g.fillStyle = (r + k) % 2 ? '#ffffff' : c; g.fillRect(W - (k + 1) * s, H * 0.06 + r * s, s + 0.5, s + 0.5); }
+      g.globalAlpha = 1; g.fillStyle = d; g.fillRect(W * 0.25, H * 0.06 + 4 * s + H * 0.03, W * 0.75, H * 0.035); break; }
+    case 'velocidad':
+      [[0.06, 0.08, 1.0], [0.21, 0.12, 0.82], [0.39, 0.07, 0.95], [0.52, 0.13, 0.66], [0.71, 0.08, 0.88], [0.85, 0.09, 0.55]].forEach(([y, h, f]) => { const x0 = W - W * f, gr = g.createLinearGradient(W, 0, x0, 0); gr.addColorStop(0, c); gr.addColorStop(0.7, c); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr;
+        g.beginPath(); g.moveTo(W, H * y); g.lineTo(x0, H * (y + h / 2)); g.lineTo(W, H * (y + h)); g.closePath(); g.fill(); });
+      break;
     default: return null;
   }
-  if (huecos.length) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; for (const h of huecos) { g.beginPath(); if (h.r) g.arc(h.u, h.v, h.r, 0, 6.3); else g.rect(h.u0, h.v0, h.u1 - h.u0, h.v1 - h.v0); g.fill(); } g.globalCompositeOperation = 'source-over'; }
   return cv;
 }
-function dibujoCapo(tipo, hex) {
-  const [cv, g] = lienzo(256, 512), c = '#' + new THREE.Color(hex).getHexString(), d = oscuro(hex);   // frente = parte baja del lienzo
+// Capó, techo y cola: frente = parte baja del lienzo
+function dibujoCapo(tipo, hex, W, H) {
+  const [cv, g] = lienzo(W, H), c = '#' + new THREE.Color(hex).getHexString(), d = oscuro(hex);
+  const tira = (x0, x1, col) => { g.fillStyle = col; g.fillRect(W * x0, 0, W * (x1 - x0), H); };
+  const figura = () => { const k = Math.min(W / 256, H / 512); g.translate((W - 256 * k) / 2, (H - 512 * k) / 2); g.scale(k, k); };
   switch (tipo) {
-    case 'doble': g.fillStyle = c; g.fillRect(84, 0, 28, 512); g.fillRect(144, 0, 28, 512); break;
-    case 'completa': g.fillStyle = c; g.fillRect(64, 0, 128, 512); break;
-    case 'llamas': for (const dx of [0, 1]) { g.save(); if (dx) { g.translate(256, 0); g.scale(-1, 1); } for (let i = 0; i < 4; i++) { g.save(); g.translate(20 + i * 18, 512 - i * 8); g.rotate(-Math.PI / 2); llamarada(g, 0, 0, 330 - i * 50, 110 - i * 12, c, '#ffd23a', d); g.restore(); } g.restore(); } break;
-    case 'rayo': g.fillStyle = c; g.beginPath(); g.moveTo(128, 20); g.lineTo(200, 220); g.lineTo(150, 220); g.lineTo(190, 490); g.lineTo(70, 250); g.lineTo(120, 250); g.closePath(); g.fill(); break;
-    case 'damero': { const s = 32; for (let r = 0; r < 16; r++) for (let k = 0; k < 3; k++) { g.fillStyle = (r + k) % 2 ? '#ffffff' : c; g.fillRect(80 + k * s, r * s, s, s); } break; }
-    case 'tribal': g.fillStyle = c; g.beginPath(); g.moveTo(128, 20); g.bezierCurveTo(60, 150, 220, 250, 128, 500); g.bezierCurveTo(240, 250, 90, 120, 128, 20); g.fill(); break;
-    case 'estrellas': g.fillStyle = c; for (const [x, y, r] of [[128, 420, 36], [70, 270, 24], [190, 180, 28], [110, 70, 20]]) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); } break;
-    case 'velocidad': g.fillStyle = c; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(60 + i * 40, 0); g.lineTo(70 + i * 40, 330 - i * 40); g.lineTo(80 + i * 40, 0); g.closePath(); g.fill(); } break;
+    case 'doble': tira(0.26, 0.42, c); tira(0.58, 0.74, c); break;
+    case 'completa': tira(0.22, 0.78, c); tira(0.17, 0.2, '#ffffff'); tira(0.8, 0.83, '#ffffff'); break;
+    case 'damero': { const s = W * 0.56 / 3; for (let r = 0; r * s < H; r++) for (let k = 0; k < 3; k++) { g.fillStyle = (r + k) % 2 ? '#ffffff' : c; g.fillRect(W * 0.22 + k * s, H - (r + 1) * s, s + 0.5, s + 0.5); } break; }
+    case 'velocidad': g.fillStyle = c; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(W * (0.23 + i * 0.16), 0); g.lineTo(W * (0.27 + i * 0.16), H * (0.95 - i * 0.1)); g.lineTo(W * (0.31 + i * 0.16), 0); g.closePath(); g.fill(); } break;
+    case 'llamas': figura(); for (const dx of [0, 1]) { g.save(); if (dx) { g.translate(256, 0); g.scale(-1, 1); } for (let i = 0; i < 4; i++) { g.save(); g.translate(20 + i * 18, 512 - i * 8); g.rotate(-Math.PI / 2); llamarada(g, 0, 0, 330 - i * 50, 110 - i * 12, c, '#ffd23a', d); g.restore(); } g.restore(); } break;
+    case 'rayo': figura(); g.fillStyle = c; g.strokeStyle = d; g.lineWidth = 6; g.beginPath(); g.moveTo(128, 20); g.lineTo(200, 220); g.lineTo(150, 220); g.lineTo(190, 490); g.lineTo(70, 250); g.lineTo(120, 250); g.closePath(); g.fill(); g.stroke(); break;
+    case 'tribal': figura(); g.translate(128, 0); g.scale(1.6, 1); g.translate(-128, 0); g.fillStyle = c; g.beginPath(); g.moveTo(128, 20); g.bezierCurveTo(60, 150, 220, 250, 128, 500); g.bezierCurveTo(240, 250, 90, 120, 128, 20); g.fill(); break;
+    case 'estrellas': figura(); for (const [x, y, r] of [[128, 420, 62], [62, 285, 40], [196, 195, 48], [100, 80, 34]]) estrella(g, x, y, r, c, d); break;
     default: return null;
   }
   return cv;
 }
+
+// ---------- pegar a la chapa ----------
+// Superficie exterior de la carrocería: dado (y, z) devuelve el costado y dado (x, z) la parte de arriba. Así nada flota ni se hunde.
+function superficie(mallas, cristal) {
+  const tris = [], PASO = 0.2, cubos = new Map();
+  for (const m of mallas) {
+    const p = m.geometry.attributes.position, ix = m.geometry.index, cr = m.material === cristal;
+    for (let i = 0; i < ix.count; i += 3) {
+      const t = { cr, v: [0, 1, 2].map((k) => { const j = ix.getX(i + k); return [p.getX(j), p.getY(j), p.getZ(j)]; }) };
+      tris.push(t);
+      for (let c = Math.floor(Math.min(t.v[0][2], t.v[1][2], t.v[2][2]) / PASO); c <= Math.floor(Math.max(t.v[0][2], t.v[1][2], t.v[2][2]) / PASO); c++) { if (!cubos.has(c)) cubos.set(c, []); cubos.get(c).push(t); }
+    }
+  }
+  const rayo = (i, j, eje, s, a, b) => {   // ejes i, j del plano; busca el mayor s·v[eje]
+    let mejor = null;
+    for (const t of cubos.get(Math.floor(b / PASO)) || []) {
+      const [p, q, r] = t.v, den = (q[j] - r[j]) * (p[i] - r[i]) + (r[i] - q[i]) * (p[j] - r[j]);
+      if (Math.abs(den) < 1e-9) continue;
+      const u = ((q[j] - r[j]) * (a - r[i]) + (r[i] - q[i]) * (b - r[j])) / den, v = ((r[j] - p[j]) * (a - r[i]) + (p[i] - r[i]) * (b - r[j])) / den, w = 1 - u - v;
+      if (u < -1e-5 || v < -1e-5 || w < -1e-5) continue;
+      const h = s * (u * p[eje] + v * q[eje] + w * r[eje]);
+      if (!mejor || h > mejor.h) mejor = { h, cr: t.cr };
+    }
+    return mejor && !mejor.cr ? mejor.h : null;   // sobre cristal no se pega nada
+  };
+  return { lado: (s, y, z) => rayo(1, 2, 0, s, y, z), arriba: (x, z) => rayo(0, 2, 1, 1, x, z) };
+}
+// malla de una pegatina: punto(u, v) devuelve [x, y, z, alto] sobre la chapa, o null donde no hay chapa
+function parche(nu, nv, punto, material) {
+  const pos = [], uv = [], idx = [], h = [];
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const p = punto(i / nu, j / nv); h.push(p ? p[3] : null); pos.push(...(p ? p.slice(0, 3) : [0, 0, 0])); uv.push(i / nu, j / nv); }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const a = i * (nv + 1) + j, b = a + nv + 1, q = [h[a], h[a + 1], h[b], h[b + 1]];
+    if (q.some((x) => x == null) || Math.max(...q) - Math.min(...q) > 0.09) continue;   // ni en el aire ni puenteando escalones
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return new THREE.Mesh(g, material);
+}
+const completo = (nu, nv, punto) => { for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) if (!punto(i / nu, j / nv)) return false; return true; };
+// z aumenta hacia delante; en el costado u = 0 es delante; arriba v = 1 es detrás
+const enCostado = (S, lado, zD, zT, y0, y1, sobre) => (u, v) => { const z = zD + (zT - zD) * u, y = y0 + (y1 - y0) * v, h = S.lado(lado, y, z); return h == null ? null : [lado * (h + sobre), y, z, h]; };
+const encima = (S, ancho, zC, largo, sobre, xC = 0) => (u, v) => { const x = xC + (u - 0.5) * ancho, z = zC + largo / 2 - v * largo, h = S.arriba(x, z); return h == null ? null : [x, h + sobre, z, h]; };
+
 const conTextura = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
 export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12', neon = null, acabado = 'brillante', estiloFranja = 'doble', llantas = 0xb98a3a, aleron = 'clasico', llama = 0xffaa28, modelo = 'rally', ligero = false, rines = 'clasica' } = {}) {
@@ -410,33 +451,32 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
     for (const l of [-0.36, 0.36]) { poner(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.14), mNegro), l, ay + 0.05, az - 0.35); poner(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.5), mNegro), l, ay - 0.2, az - 0.1); }
     const vol = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 6, 14), mNegro); vol.position.set(0.36, ay + 0.12, az + 0.55); vol.rotation.x = 1.0; cuerpo.add(vol); }
 
-  // pegatinas
-  const esp = ['doble', 'lateral', 'completa', 'llamas', 'rayo', 'damero', 'tribal', 'garras', 'estrellas', 'velocidad'];
-  if (esp.includes(estiloFranja)) {
-    const [dy, dh] = M.decal, L = M.decalL || 3.3;
-    const zc = M.decalZ ?? -0.05, hL = L * LH / LW, ruedasM = [defRueda(true), defRueda(false)];
-    for (const lado of [1, -1]) {
-      // huecos de las ruedas en el lienzo (el dibujo no pasa por la rueda ni su paso de rueda)
-      const huecosR = (M.sinDecal || []).map(([z0, z1, y0, y1]) => { const ua = (0.5 + (lado > 0 ? zc - z0 : z0 - zc) / L) * LW, ub = (0.5 + (lado > 0 ? zc - z1 : z1 - zc) / L) * LW; return { u0: Math.min(ua, ub) - 8, u1: Math.max(ua, ub) + 8, v0: (0.5 - (y1 + 0.04 - dy) / hL) * LH, v1: (0.5 - (y0 - 0.04 - dy) / hL) * LH }; });
-      const huecos = [...huecosR, ...ruedasM.map((d) => ({ u: (0.5 + (lado > 0 ? zc - d.z : d.z - zc) / L) * LW, v: (0.5 - (d.r + 0.05 - dy) / hL) * LH, r: (d.r + 0.2) * LW / L }))];
-      if (M.num && M.num.lado !== false) { const sz = M.num.s ?? 0.44, yy = M.num.y ?? (M.decal[0] + 0.1), zz = M.num.z ?? -0.62; huecos.push({ u: (0.5 + (lado > 0 ? zc - zz : zz - zc) / L) * LW, v: (0.5 - (yy - dy) / hL) * LH, r: (sz / 2 + 0.04) * LW / L }); }   // la pegatina deja libre el dorsal
-      const cs = ruedasM.map((d) => ({ u: (0.5 + (lado > 0 ? zc - d.z : d.z - zc) / L) * LW, r: (d.r + 0.2) * LW / L })).sort((p, q) => p.u - q.u);
-      const vent = cs.length > 1 ? [cs[0].u + cs[0].r, cs[cs.length - 1].u - cs[cs.length - 1].r] : [0, LW];
-      const cv = dibujoLado(estiloFranja, franja, lado < 0, huecos, vent); if (!cv) continue;
-      const NZ = 48, NY = 8, pos = [], uv = [], idx = [];
-      for (let i = 0; i <= NZ; i++) for (let j = 0; j <= NY; j++) {
-        const z = zc + L / 2 - L * i / NZ, y = dy - hL / 2 + hL * j / NY;      // z de delante (i = 0) hacia atrás
-        pos.push(lado * (anchoCuerpo(M.cuerpo, z, y) + 0.006), y, z); uv.push(lado > 0 ? i / NZ : 1 - i / NZ, j / NY);
+  // pegatinas: pegadas a la chapa y al tamaño de cada coche; dorsales, juntas, tiradores y adornos quedan por encima
+  const S = superficie(cuerpo.children.filter((m) => m.userData.loft), mCristal);
+  const rF = defRueda(true), rT = defRueda(false), seccionEn = (z) => { let k = 0; while (k < M.cuerpo.length - 2 && M.cuerpo[k + 1][0] > z) k++; return M.cuerpo[k]; };
+  const zRuedaD = M.ventana?.[1] ?? rF.z - rF.r - 0.17, zRuedaT = M.ventana?.[0] ?? rT.z + rT.r + 0.17;   // hueco libre entre las dos ruedas
+  const sec = seccionEn((zRuedaD + zRuedaT) / 2);
+  const yBajo = M.banda?.[0] ?? Math.max(sec[2] + 0.07, (M.suelo ?? 0.33) + 0.06), yAlto = M.banda?.[1] ?? sec[4] + 0.03, alto = yAlto - yBajo;
+  const N = M.num || {};   // sitio del dorsal según el coche: puertas, capó, techo, morro...
+  let dorsal = N.lado !== false ? { sz: Math.min(N.s ?? 0.44, alto * 1.04), y: (yBajo + yAlto) / 2 } : null;
+  if (dorsal) dorsal.z = zRuedaD - dorsal.sz / 2 - 0.02;
+  const matP = (map, capa) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -capa, polygonOffsetUnits: -capa });
+  if (['doble', 'lateral', 'completa', 'llamas', 'rayo', 'damero', 'tribal', 'garras', 'estrellas', 'velocidad'].includes(estiloFranja)) {
+    const zD = CORRIDAS.includes(estiloFranja) || !dorsal ? zRuedaD : dorsal.z - dorsal.sz / 2 - 0.03, zT = zRuedaT;
+    const cv = dibujoLado(estiloFranja, franja, Math.max(64, Math.round((zD - zT) * PPM)), Math.round(alto * PPM));
+    if (cv) { const tex = conTextura(cv);
+      for (const lado of [1, -1]) { const dm = parche(64, 20, enCostado(S, lado, zD, zT, yBajo, yAlto, 0.006), matP(tex, 2)); dm.renderOrder = 2; cuerpo.add(dm); } }
+    for (const [dat, anchoMx, es] of [[M.capo, (M.anchoD || {}).capo ?? 0.95, 'capo'], [M.tejado, (M.anchoD || {}).techo ?? 0.95, 'techo'], [M.maletero, (M.anchoD || {}).cola ?? 0.95, 'cola']]) {
+      const [, z, largo] = dat; if (!largo || (es === 'cola' && M.caja)) continue;   // en la pickup detrás va la caja abierta
+      let ancho = anchoMx; while (ancho > 0.12 && (S.arriba(ancho * 0.56, z) == null || S.arriba(-ancho * 0.56, z) == null)) ancho *= 0.9;   // nunca más ancha que la chapa
+      // si en ese panel va un dorsal, el rayo, el tribal, las estrellas y las estelas se ponen a los dos lados para que no los tape
+      const num = ['rayo', 'tribal', 'estrellas', 'velocidad'].includes(estiloFranja) && (N.planos || []).find((q) => Math.abs(q[1] - z) < largo / 2);
+      let total = num && !M.anchoD ? 1.5 : ancho; while (total > ancho && (S.arriba(total * 0.52, z) == null || S.arriba(-total * 0.52, z) == null)) total *= 0.93;   // para los lados se aprovecha todo el ancho de la chapa
+      const col = num ? Math.min(0.46, (total - num[2] - 0.04) / 2) : 0, sep = col > 0.12 ? (num[2] + 0.04 + col) / 2 : 0;
+      for (const [w, x] of col > 0.12 ? [[col, -sep], [col, sep]] : [[ancho, 0]]) {
+        const dc = dibujoCapo(estiloFranja, franja, Math.round(w * PPM), Math.round(largo * PPM)); if (!dc) continue;
+        const p = parche(20, 40, encima(S, w, z, largo, 0.007, x), matP(conTextura(dc), 2)); p.renderOrder = 2; cuerpo.add(p);
       }
-      for (let i = 0; i < NZ; i++) for (let j = 0; j < NY; j++) { const a0 = i * (NY + 1) + j, b0 = (i + 1) * (NY + 1) + j; idx.push(a0, b0, a0 + 1, b0, b0 + 1, a0 + 1); }
-      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gg.setIndex(idx);
-      { const dm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ map: conTextura(cv), transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); dm.renderOrder = 2; cuerpo.add(dm); }
-    }
-    const dc = dibujoCapo(estiloFranja, franja);
-    if (dc) for (const [dat, ancho, rot] of [[M.capo, (M.anchoD || {}).capo ?? 0.95, 'capo'], [M.tejado, (M.anchoD || {}).techo ?? 0.95, 'techo'], [M.maletero, (M.anchoD || {}).cola ?? 0.95, 'cola']]) {
-      const [y, z, len, rx = 0] = dat; if (!len) continue;
-      const mat = new THREE.MeshBasicMaterial({ map: conTextura(dc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(ancho, len), mat); p.position.set(0, y + 0.015, z); p.rotation.x = -Math.PI / 2 + rx; p.renderOrder = 2; cuerpo.add(p);
     }
   }
   // faldones, splitter, difusor
@@ -451,8 +491,9 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   // puertas: junta y tirador
   if (!M.abierto) for (const lado of [-1, 1]) {
     const x = xLado(M.decal[0] + 0.1) + 0.003;
-    for (const z of [0.78, -0.28, -0.98]) poner(new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.62, 0.012), mNegro), lado * x, M.decal[0] + 0.18, z);
-    poner(new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.035, 0.2), mCromo), lado * (x + 0.002), M.decal[0] + 0.34, -0.12);
+    const mJunta = new THREE.MeshBasicMaterial({ color: 0x0b0c10, side: THREE.DoubleSide });
+    for (const z of [0.78, -0.28, -0.98]) cuerpo.add(parche(1, 24, enCostado(S, lado, z + 0.006, z - 0.006, M.decal[0] - 0.13, M.decal[0] + 0.49, 0.009), mJunta));
+    { const y = M.decal[0] + 0.34, h = S.lado(lado, y, -0.12); poner(new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.035, 0.2), mCromo), lado * ((h ?? x) + 0.014), y, -0.12); }
     // retrovisor
     poner(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.18), mNegro), lado * (x + 0.04), M.espY ?? (M.decal[0] + 0.52), M.espZ ?? 0.66);
     poner(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.09), mPint), lado * (x + 0.14), (M.espY ?? (M.decal[0] + 0.52)) + 0.06, M.espZ ?? 0.66);
@@ -504,10 +545,18 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
     const v = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, 6.3, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: 0x111820, roughness: 0.1 })); v.position.copy(h.position); v.position.z += 0.03; cuerpo.add(v); }
   // dorsales
   const tex = texturaNumero(numero, '#ffffff', '#16161a');
-  const N = M.num || {};   // sitio del dorsal según el coche real: puertas, capó, techo, morro...
-  const mNum = () => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });   // el dorsal se dibuja siempre después (encima) de las pegatinas: renderOrder 6 > 2
-  if (N.lado !== false) for (const lado of [-1, 1]) { const sz = N.s ?? 0.44, yy = N.y ?? (M.decal[0] + 0.1), d = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), mNum()); const g = new THREE.Group(); g.position.set(lado * (N.x ?? xLado(yy)), yy, N.z ?? -0.62); d.renderOrder = 6; g.rotation.z = -lado * (N.x != null ? 0 : inclina); d.rotation.y = lado * Math.PI / 2; g.add(d); cuerpo.add(g); }
-  for (const [yy, zz, sz, rx = 0] of (N.planos || [])) { const d = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), mNum()); d.renderOrder = 6; d.position.set(0, yy, zz); d.rotation.x = -Math.PI / 2 + rx; cuerpo.add(d); }
+  const mNum = () => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });   // encima de las pegatinas
+  const ponerNum = (geo) => { const d = geo; d.renderOrder = 6; cuerpo.add(d); };
+  if (dorsal) for (const lado of [-1, 1]) {
+    let { sz, y, z } = dorsal, p;
+    for (;;) { p = enCostado(S, lado, z + lado * sz / 2, z - lado * sz / 2, y - sz / 2, y + sz / 2, 0.013); if (sz < 0.16 || completo(10, 10, p)) break; sz *= 0.92; }   // entero o más pequeño
+    ponerNum(parche(14, 14, p, mNum()));
+  }
+  for (const [, zz, sz0] of (N.planos || [])) {
+    let sz = sz0, p;
+    for (;;) { p = encima(S, sz, zz, sz, 0.013); if (sz < 0.12 || completo(8, 8, p)) break; sz *= 0.92; }
+    ponerNum(parche(12, 12, p, mNum()));
+  }
 
   // ruedas: cada coche con su tamaño de neumático; la llanta queda hundida en el neumático
   const ruedas = [];
