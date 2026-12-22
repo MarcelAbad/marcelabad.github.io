@@ -42,7 +42,7 @@ function nuevo() {
     poseidos: {},                    // 'cat:id' -> true (los gratuitos no se guardan)
     equipo: { ...EQUIPO_DEF }, numero: '12',
     dias: {},                        // semilla -> { mejor, n } (carreras terminadas ese día y mejor tiempo)
-    stats: { carreras: 0, mejoras: 0, racha: 0, mejorRacha: 0, ultimoDia: -1, diasJugados: 0, km: 0, derrapeSeg: 0, boostSeg: 0, golpes: 0, saltos: 0, limpias: 0 },
+    stats: { carreras: 0, mejoras: 0, racha: 0, mejorRacha: 0, ultimoDia: -1, diasJugados: 0, km: 0, derrapeSeg: 0, boostSeg: 0, golpes: 0, saltos: 0, limpias: 0, victorias: 0 },
     amigos: [],                      // [{ id, nombre }] códigos de amigo (para ver sus tiempos y fantasmas)
     logros: {},                      // id -> fecha
     idioma: '', vistoIntro: false,
@@ -71,7 +71,7 @@ export class Perfil {
   alCambiar(f) { this.oyentes.push(f); }
 
   get nivel() { return nivelDe(this.d.xp); }
-  tiene(cat, id) { const x = POR_ID[clave(cat, id)]; if (x && x.exclusivo) return !!x.exclusivo.ok(this.d); return !!x && (x.precio === 0 || !!this.d.poseidos[clave(cat, id)]); }
+  tiene(cat, id) { const x = POR_ID[clave(cat, id)]; if (x && x.exclusivo) return !!x.exclusivo.ok(this.d) || !!this.d.poseidos[clave(cat, id)]; return !!x && (x.precio === 0 || !!this.d.poseidos[clave(cat, id)]); }
   puedeComprar(x, precio) { const p = precio ?? x.precio; return !this.tiene(x.cat, x.id) && this.nivel >= x.nivel && this.d.monedas >= p; }
   comprar(cat, id, precio) {
     const x = POR_ID[clave(cat, id)]; if (!x) return { ok: false, motivo: 'no existe' };

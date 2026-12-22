@@ -34,7 +34,7 @@ export const OBJETOS = [
   o('pintura', 'taxi', 'Amarillo taxi', 'Taxi yellow', 150, 1, 0xffc21a),
   o('pintura', 'violeta', 'Violeta', 'Violet', 250, 2, 0x7a3fe0), o('pintura', 'rosa', 'Rosa fucsia', 'Hot pink', 250, 2, 0xff4fa0),
   o('pintura', 'turquesa', 'Turquesa', 'Teal', 250, 2, 0x14b8a6), o('pintura', 'bosque', 'Verde bosque', 'Forest green', 250, 2, 0x2f6b3a),
-  o('pintura', 'oro', 'Oro', 'Gold', 400, 4, 0xd9a52b), o('pintura', 'plata', 'Plata cromada', 'Chrome silver', 400, 4, 0xb9c0cc),
+  ex('pintura', 'oro', 'Oro de campeón', 'Champion gold', 0xf0b41c, 'Gana un día: sé el 1º del ranking', 'Win a day: finish #1 in the ranking', (p) => (p.stats.victorias || 0) >= 1 || !!(p.poseidos && p.poseidos['pintura:oro']), (p) => [Math.min(1, p.stats.victorias || 0), 1]), o('pintura', 'plata', 'Plata cromada', 'Chrome silver', 400, 4, 0xb9c0cc),
   o('pintura', 'cobre', 'Cobre', 'Copper', 400, 4, 0xb8683a), o('pintura', 'burdeos', 'Burdeos', 'Bordeaux', 400, 4, 0x7a1230),
   // acabado
   o('acabado', 'brillante', 'Brillante', 'Gloss', 0, 1, 'brillante'), o('acabado', 'mate', 'Mate', 'Matte', 200, 2, 'mate'),
@@ -73,6 +73,9 @@ export const OBJETOS = [
   o('avatar', 'corona', 'Corona', 'Crown', 500, 8, '👑')
   // EXCLUSIVOS DE FIDELIDAD: (aún ninguno; se diseñan con Marcel) usar ex(cat, id, es, en, valor, reqEs, reqEn, ok(perfil), prog(perfil))
 ];
+
+// Skyline: aún sin desbloqueo decidido; solo aparece en el modo prueba (?todo)
+if (typeof location !== 'undefined' && /[?&]todo\b/.test(location.search)) OBJETOS.splice(OBJETOS.findIndex((x) => x.cat === 'coche' && x.id === 'f1') + 1, 0, o('coche', 'skyline', 'Skyline R34', 'Skyline R34', 2500, 10, 'skyline'));
 
 export const POR_ID = Object.fromEntries(OBJETOS.map(x => [x.cat + ':' + x.id, x]));
 export const clave = (cat, id) => cat + ':' + id;

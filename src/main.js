@@ -11,7 +11,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { crearCircuitoDelDia, LARGO_DEF } from './config.js';
 import { Perfil } from './perfil.js';
 import { POR_ID, clave } from './catalogo.js';
-import { t, detectar, ponerIdioma, aplicar, regla as reglaTxt } from './i18n.js';
+import { t, idiomaActual, detectar, ponerIdioma, aplicar, regla as reglaTxt } from './i18n.js';
 import { crearUI, fmtTiempo, fechaDe } from './ui.js';
 import { crearCuenta, avisoPantallaCompleta, avisoNavegadorInterno } from './cuenta.js';
 import { Grabador, entradaAMascara, mascaraAEntrada, recuperarCoche, empaquetar, tuneEsOficial } from './replay.js';
@@ -35,6 +35,7 @@ let prAct = PR_MAX;
 renderer.setPixelRatio(prAct);
 // Gobernador de calidad: mide los fps reales de ESTE equipo y, si van por debajo de ~40 de forma sostenida, baja la calidad
 // por escalones (de menos a más visible) hasta que fluya. Nunca vuelve a subir (los cambios repetidos dan tirones).
+let anguloRuedas = 0;   // giro que se ve en las ruedas delanteras
 let radioVis = 560, radioCerca = 100, radioMedio = 260, radioDet = 1, fantasmasOff = false, nivelCal = 0, msLento = 0, msMedia = 16, tCarga = performance.now();
 const NIVELES = [
   () => { radioVis = 330; radioCerca = 70; radioMedio = 170; radioDet = 0.62; },                                                // 1: no dibujar árboles lejanos y menos detalle cerca
@@ -132,9 +133,10 @@ let estado;   // menu | cuenta | carrera | fin (se asigna más abajo)
 function opcionesCoche() {
   const eq = perfil.d.equipo, pv = (ui && ui.previas) || {};
   const v = (cat) => POR_ID[clave(cat, pv[cat] || eq[cat])].valor;
-  const o = { color: v('pintura'), franja: v('franja'), estiloFranja: v('estiloFranja'), acabado: v('acabado'), llantas: v('llantas'), rines: v('rines'), aleron: v('aleron'), llama: v('llama'), modelo: v('coche'), numero: pv.__numero || perfil.d.numero };
+  const o = { color: v('pintura'), franja: v('franja'), estiloFranja: v('estiloFranja'), acabado: v('acabado'), llantas: v('llantas'), rines: v('rines'), aleron: v('aleron'), llama: v('llama'), llamaEstilo: POR_ID[clave('llama', pv.llama || eq.llama)].estilo || null, modelo: v('coche'), numero: pv.__numero || perfil.d.numero };
+  { const nid = pv.neon || eq.neon; if (nid && nid !== 'ninguno') o.neon = POR_ID[clave('neon', nid)].valor; }
   if (EST === 'lluvia' || EST === 'comic') return o;
-  if (NOCHE && EST !== 'atardecer') o.neon = AC.a;
+  if (o.neon === undefined && NOCHE && EST !== 'atardecer') o.neon = AC.a;
   o.ligero = estado !== 'menu';
   return o;
 }
@@ -634,9 +636,13 @@ function frame(ahora) {
   const lean = Math.max(-0.07, Math.min(0.07, coche.omega * coche.vf * 0.0032));
   modelo.cuerpo.rotation.z = lean;
   modelo.cuerpo.rotation.x = Math.max(-0.03, Math.min(0.03, -(coche.vf > 0 ? 1 : 0) * 0.004 * 0)); // reservado
+  // contravolante (solo visual, la física no cambia): al derrapar las ruedas delanteras apuntan hacia donde va el coche
+  { const k = coche.vf > 4 ? Math.min(1, Math.max(0, (Math.abs(coche.vl) - 1) / 3)) : 0;
+    const desliz = Math.max(-0.62, Math.min(0.62, Math.atan2(coche.vl, Math.max(4, coche.vf)) * 1.5));
+    anguloRuedas += (coche.volante * (1 - k) + desliz * k - anguloRuedas) * Math.min(1, dt * 14); }
   for (const r of modelo.ruedas) {
     r.giro.rotation.x += coche.vf * dt / r.r;
-    if (r.delantera) r.pivote.rotation.y = coche.volante;
+    if (r.delantera) r.pivote.rotation.y = anguloRuedas;
   }
 
   // polvo
@@ -769,6 +775,7 @@ function terminar() {
   }
   { const yo = cargarFantasmas(semilla).find((x) => x.id === 'yo'); if (!BOT && (!yo || tFin < yo.tiempo)) { const c = codificarTray(trayecto.pts); ponerFantasma(semilla, { id: 'yo', nombre: perfil.d.nombre || 'Tú', tiempo: tFin, p0: c.p0, q: c.q, n: c.n }); } }
   ui.mostrarFin({ tiempo: tFin, recomp: rec, rankTxt });
+  setTimeout(sincronizarVictorias, 4000);
   setTimeout(() => $('fin').classList.remove('oculto'), 600);
   if (puntua && !BOT && cuentaUI.debeBienvenida()) setTimeout(() => { if (estado === 'fin') cuentaUI.abrirBienvenida(); }, 1800);   // primera carrera: ahora sí, nombre y país
   textoMejor();
@@ -780,6 +787,20 @@ ui = crearUI({
   idiomaCambiado: () => textosMenu(), mejor: () => mejor, htmlCuenta: () => (cuentaUI ? cuentaUI.htmlCuentaPerfil() : '')
 });
 cuentaUI = crearCuenta(perfil, { alCambiarIdioma: () => { textosMenu(); ui.refrescar(); }, toast: (t, ms) => ui.toast(t, ms) });
+// victorias: días en los que has sido el 1º del ranking (las da el servidor). Se guardan como máximo visto: una vez conseguidas no se pierden.
+async function sincronizarVictorias() {
+  if (BOT || DEMO || !online.hayServidor() || !perfil.d.id) return;
+  try {
+    const r = await online.historico(50); if (!r || !r.ok || !Array.isArray(r.top)) return;
+    const f = r.top.find((x) => x.id === perfil.d.id), n = f ? Number(f.victorias) || 0 : 0, s = perfil.d.stats;
+    if (n > (s.victorias || 0)) {
+      const primera = !(s.victorias > 0); s.victorias = n; perfil.guardar();
+      ui.toast(primera ? (idiomaActual() === 'es' ? '🏆 ¡Has ganado un día! Pintura <b>Oro de campeón</b> desbloqueada' : '🏆 You won a day! <b>Champion gold</b> paint unlocked') : '🏆 ' + n + (idiomaActual() === 'es' ? ' victorias' : ' wins'), 5000);
+    }
+  } catch (e) {}
+}
+setTimeout(sincronizarVictorias, 4000);
+window.__sincronizarVictorias = sincronizarVictorias;
 avisoPantallaCompleta();
 avisoNavegadorInterno();
 // el nombre y el país se piden DESPUÉS de la primera carrera (ver terminar()), no antes de poder jugar

@@ -2,6 +2,14 @@
 // Todo es estético: la física es la misma para todos los modelos.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { construirRueda } from './llantas.js';
+import { alerones } from './alerones.js';
+import { montarR34, aleronR34 } from './skyline.js';
+import { montarHuracan, aleronHuracan } from './huracan.js';
+import { montarSubaru, aleronSubaru } from './subaru.js';
+import { montarRaptor, aleronRaptor } from './raptor.js';
+import { montarF1, aleronF1 } from './f1.js';
+import { montarBuggy, aleronBuggy } from './buggy.js';
 
 // Une todas las piezas fijas del cuerpo que comparten material en una sola malla: de ~140 llamadas de dibujo a ~40
 function fusionar(grupo) {
@@ -26,6 +34,15 @@ function fusionar(grupo) {
   }
 }
 
+export const ORO_CAMPEON = 0xf0b41c;
+let ENTORNO_ORO = null;
+function texturaCampeon(num) {   // dorsal negro con corona de laurel dorada
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+  g.fillStyle = '#121014'; g.beginPath(); g.arc(128, 128, 122, 0, 6.2832); g.fill(); g.lineWidth = 9; g.strokeStyle = '#ffd45a'; g.stroke(); g.fillStyle = '#ffd45a';
+  for (const s of [-1, 1]) for (let k = 0; k < 8; k++) { const a = Math.PI / 2 + s * (0.35 + k * 0.29); g.save(); g.translate(128 + Math.cos(a) * 88, 128 + Math.sin(a) * 88); g.rotate(a + s * 1.05); g.beginPath(); g.ellipse(0, 0, 19, 8, 0, 0, 6.2832); g.fill(); g.restore(); }
+  g.font = 'italic 900 96px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(num, 126, 134);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
 // ---------- entorno para reflejos (pintura brillante, metalizada, cromada) ----------
 let ENTORNO = null;
 export function ponerEntorno(renderer) {
@@ -38,7 +55,12 @@ export function ponerEntorno(renderer) {
     g.fillStyle = '#fff'; g.fillRect(60, 40, 120, 30); g.fillRect(300, 28, 160, 18); g.fillRect(200, 90, 60, 10);   // "luces" de estudio para los brillos
     g.fillStyle = '#ffe2a0'; g.beginPath(); g.arc(380, 120, 16, 0, 6.3); g.fill();
     const tx = new THREE.CanvasTexture(cv); tx.mapping = THREE.EquirectangularReflectionMapping; tx.colorSpace = THREE.SRGBColorSpace;
-    ENTORNO = pm.fromEquirectangular(tx).texture; tx.dispose(); pm.dispose();
+    ENTORNO = pm.fromEquirectangular(tx).texture; tx.dispose();
+    const gr2 = g.createLinearGradient(0, 0, 0, 256);
+    for (const [p, c] of [[0, '#fffdf2'], [0.22, '#f3e2a8'], [0.36, '#4a3a18'], [0.46, '#fff0c0'], [0.52, '#ffffff'], [0.6, '#8c7436'], [1, '#261f10']]) gr2.addColorStop(p, c);
+    g.fillStyle = gr2; g.fillRect(0, 0, 512, 256); g.fillStyle = '#fff'; for (const [x, a] of [[30, 26], [150, 8], [262, 40], [420, 12]]) g.fillRect(x, 20, a, 130);
+    const tx2 = new THREE.CanvasTexture(cv); tx2.mapping = THREE.EquirectangularReflectionMapping; tx2.colorSpace = THREE.SRGBColorSpace;
+    ENTORNO_ORO = pm.fromEquirectangular(tx2).texture; tx2.dispose(); pm.dispose();
   } catch (e) { ENTORNO = null; }
 }
 
@@ -96,43 +118,6 @@ function anchoMax(secs, z) {
   return Math.max(A[1] + (B[1] - A[1]) * t, A[3] + (B[3] - A[3]) * t);
 }
 
-// llanta: 6 diseños. Todo queda HUNDIDO dentro del neumático (nada sobresale del flanco).
-function construirRueda(giro, dis, r, w, sg, M) {
-  const hw = w / 2, rr = r * 0.7, xf = sg * (hw - 0.05), R1 = rr * 0.97;
-  const pts = [[rr, -hw * 0.9], [rr + (r - rr) * 0.3, -hw], [r - 0.05, -hw * 0.9], [r - 0.012, -hw * 0.55], [r, -hw * 0.28], [r, hw * 0.28], [r - 0.012, hw * 0.55], [r - 0.05, hw * 0.9], [rr + (r - rr) * 0.3, hw], [rr, hw * 0.9]].map(([a, b]) => new THREE.Vector2(a, b));
-  const gn = new THREE.LatheGeometry(pts, 40); gn.rotateZ(Math.PI / 2);
-  const n = new THREE.Mesh(gn, M.mNeum); n.castShadow = true; giro.add(n);
-  const cil = (rad, h, mat, px) => { const g = new THREE.CylinderGeometry(rad, rad, h, 28); g.rotateZ(Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.x = px; giro.add(m); return m; };
-  const aro = (rad, tubo, mat, px) => { const g = new THREE.TorusGeometry(rad, tubo, 8, 40); g.rotateY(Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.x = px; giro.add(m); };
-  const barra = (y0, z0, y1, z1, th, wid, mat, px, giroLong = 0) => {
-    const len = Math.hypot(y1 - y0, z1 - z0), g = new THREE.BoxGeometry(th, len, wid); if (giroLong) g.rotateY(giroLong);
-    const m = new THREE.Mesh(g, mat); m.position.set(px, (y0 + y1) / 2, (z0 + z1) / 2); m.rotation.x = Math.atan2(z1 - z0, y1 - y0) - Math.PI / 2 + Math.PI / 2; giro.add(m);
-  };
-  const radio = (ang, r0, r1, th, wid, mat, px, tw = 0) => barra(Math.cos(ang) * r0, Math.sin(ang) * r0, Math.cos(ang) * r1, Math.sin(ang) * r1, th, wid, mat, px, tw);
-  cil(rr * 0.98, 2 * (hw - 0.07), M.mDisco2, 0);                       // barril oscuro: su cara queda por detrás de los radios
-  cil(rr * 0.8, 0.02, M.mDisco, sg * (hw - 0.075));                   // disco de freno, visible entre los radios
-  const N = (k) => 2 * Math.PI / k;
-  if (dis === 'deportiva') {                                           // 10 radios finos + aro cromado + pernos
-    aro(R1, 0.016, M.mCromo, xf); for (let k = 0; k < 10; k++) radio(k * N(10), rr * 0.18, R1, 0.03, 0.048, M.mLlanta, xf);
-    cil(rr * 0.2, 0.05, M.mLlanta, xf + sg * 0.004); for (let k = 0; k < 5; k++) cil(0.014, 0.06, M.mCromo, xf + sg * 0.012).position.set(xf + sg * 0.012, Math.cos(k * N(5)) * rr * 0.11, Math.sin(k * N(5)) * rr * 0.11);
-  } else if (dis === 'turbina') {                                      // 14 aspas retorcidas, como una turbina
-    aro(R1, 0.014, M.mLlanta, xf); for (let k = 0; k < 14; k++) radio(k * N(14), rr * 0.2, R1, 0.022, 0.1, M.mLlanta, xf, 0.75);
-    cil(rr * 0.2, 0.05, M.mCromo, xf + sg * 0.004);
-  } else if (dis === 'malla') {                                        // malla cruzada tipo BBS
-    aro(R1, 0.02, M.mCromo, xf + sg * 0.004); for (let k = 0; k < 16; k++) for (const d of [-1, 1]) { const a = k * N(16), b = a + d * 0.5; barra(Math.cos(a) * rr * 0.2, Math.sin(a) * rr * 0.2, Math.cos(b) * R1, Math.sin(b) * R1, 0.018, 0.026, M.mLlanta, xf + sg * (d > 0 ? 0.006 : -0.004)); }
-    cil(rr * 0.2, 0.05, M.mLlanta, xf + sg * 0.004);
-  } else if (dis === 'tuerca') {                                       // 5 radios anchos y tuerca central, como en competición
-    aro(R1, 0.018, M.mDisco2, xf); for (let k = 0; k < 5; k++) radio(k * N(5) + 0.3, rr * 0.12, R1, 0.04, 0.14, M.mLlanta, xf);
-    cil(rr * 0.24, 0.06, M.mDisco2, xf + sg * 0.006); cil(rr * 0.12, 0.075, M.mCromo, xf + sg * 0.01);
-  } else if (dis === 'disco') {                                        // tapa aerodinámica con ranuras
-    cil(R1, 0.03, M.mLlanta, xf); for (let k = 0; k < 8; k++) radio(k * N(8) + 0.2, rr * 0.38, rr * 0.86, 0.012, 0.06, M.mDisco2, xf + sg * 0.02);
-    cil(rr * 0.2, 0.04, M.mCromo, xf + sg * 0.025);
-  } else {                                                             // clásica: 5 barras que cruzan la rueda
-    aro(R1, 0.02, M.mCromo, xf); for (let k = 0; k < 5; k++) radio(k * Math.PI / 5, -R1, R1, 0.03, 0.075, M.mLlanta, xf);
-    cil(rr * 0.2, 0.05, M.mCromo, xf + sg * 0.006);
-  }
-}
-
 // ---------- modelos ----------
 export const MODELOS = {
   rally: {
@@ -148,6 +133,14 @@ export const MODELOS = {
     cabina: [[1.15, 0.8, 0.7, 0.76, 0.76, 0.66, 0.78], [0.45, 0.82, 0.7, 0.8, 0.8, 0.54, 1.2], [-0.5, 0.82, 0.7, 0.84, 0.84, 0.56, 1.18], [-1.5, 0.9, 0.7, 0.88, 0.86, 0.74, 0.9]],
     capo: [0.725, 1.65, 1.0, 0.14], tejado: [1.2, -0.1, 1.1], maletero: [0.92, -1.8, 0.5], aletas: true, toma: false, piloto: 0.98, antena: 0, alDy: 0, alZ: 0, deckY: 0.86, alZa: -1.85, alW: 0.8,
     fy: 0.6, ty: 0.8, ey: 0.4, espY: 0.9, espZ: 0.78, num: { z: 0.12, y: 0.62, s: 0.42, planos: [[0.73, 1.5, 0.38, 0.14]] }, asiento: [-0.05, 0.86], decal: [0.55, 0.42], suelo: 0.34
+  },
+  // Skyline R34: la carrocería y los detalles salen de src/skyline.js (medidas de un plano de cuatro vistas); aquí quedan los huecos para ruedas, pegatinas y alerón
+  skyline: {
+    molde: { montar: montarR34, aleron: aleronR34 }, gtY: 0.9, abierto: true, sinInterior: true, sinLuces: true,
+    cuerpo: [[2.2, 0.7, 0.28, 0.75, 0.6, 0.7, 0.7], [1.35, 0.91, 0.25, 0.93, 0.82, 0.85, 0.95], [0, 0.89, 0.25, 0.9, 0.86, 0.82, 0.98], [-1.35, 0.91, 0.25, 0.93, 0.92, 0.85, 1.04], [-2.25, 0.75, 0.35, 0.85, 0.92, 0.8, 1.02]],
+    ventana: [-0.8, 0.8], banda: [0.36, 0.76], capo: [0.93, 1.5, 1.05, 0.1], tejado: [1.45, -0.42, 0.85, 0], maletero: [1.12, -1.95, 0.36, 0],
+    num: { s: 0.4, planos: [[1.45, -0.42, 0.4, 0]] }, piloto: 1.0, antena: 0, alDy: 0, alZ: 0, deckY: 1.08, alZa: -2.02, alW: 0.76,
+    fy: 0.65, ty: 0.85, ey: 0.33, escX: [0.36, 0.49], escZ: -2.2, asiento: [-0.3, 0.9], decal: [0.55, 0.45], suelo: 0.24
   },
   // Pickup 4x4 al estilo de una pick-up de rally del desierto: alta, ancha, parrilla enorme, faros en "C", pasos de rueda ensanchados
   pickup: {
@@ -179,6 +172,7 @@ export const MODELOS = {
   }
 };
 MODELOS.rally.rueda = { r: 0.36, w: 0.3, zF: 1.3, zT: -1.28 };
+MODELOS.skyline.rueda = { r: 0.375, w: 0.36, x: 0.842, zF: 1.346, zT: -1.346 };
 MODELOS.cupe.rueda = { rF: 0.31, wF: 0.3, zF: 1.5, rT: 0.34, wT: 0.36, zT: -1.38 };
 for (const sec of [...MODELOS.cupe.cuerpo, ...MODELOS.cupe.cabina]) { sec[1] *= 1.06; sec[3] *= 1.06; sec[5] *= 1.06; }   // más ancho
 
@@ -195,14 +189,14 @@ v2('rally', {
   cabina: [[0.85, 0.78, 1.0, 0.76, 1.05, 0.6, 1.06], [0.25, 0.78, 1.0, 0.76, 1.08, 0.56, 1.5], [-0.85, 0.78, 1.0, 0.76, 1.08, 0.56, 1.5], [-1.5, 0.8, 1.0, 0.78, 1.06, 0.64, 1.1]],
   capo: [1.0, 1.34, 0.95, 0.2], deckY: 1.08, alZa: -1.95, alW: 0.92, rueda: { r: 0.39, w: 0.34, zF: 1.3, zT: -1.28, sal: 0.3 }
 });
-v2('cupe', {
-  extras2: 'cupe', ventana: [-0.16, 0.74], banda: [0.34, 0.72], num: { ...MODELOS.cupe.num, s: 0.33 }, cubre: 0.07,   // las pegatinas van entre las dos tomas de aire del costado
-  aletas: false, pozos: false,   // Lamborghini Huracán Performante: cuña muy baja, morro afilado, cabina adelantada, parabrisas muy inclinado, zaga ancha
-  dN: 0.3,
-  cuerpo: [[2.55, 0.62, 0.3, 0.7, 0.42, 0.46, 0.5], [2.0, 0.86, 0.24, 0.98, 0.5, 0.72, 0.6], [1.3, 0.98, 0.22, 1.08, 0.58, 0.84, 0.7], [0.5, 1.02, 0.22, 1.12, 0.64, 0.82, 0.78], [-0.5, 1.04, 0.22, 1.14, 0.7, 0.8, 0.84], [-1.2, 1.06, 0.24, 1.16, 0.76, 0.78, 0.88], [-1.85, 1.0, 0.28, 1.1, 0.76, 0.72, 0.86], [-2.25, 0.84, 0.32, 0.94, 0.7, 0.62, 0.78]],
-  cabina: [[1.0, 0.8, 0.68, 0.76, 0.72, 0.6, 0.76], [0.35, 0.84, 0.68, 0.82, 0.78, 0.52, 1.16], [-0.45, 0.84, 0.68, 0.86, 0.82, 0.54, 1.12], [-1.45, 0.9, 0.68, 0.9, 0.84, 0.72, 0.86]],
-  capo: [0.62, 1.7, 1.0, 0.18], deckY: 0.88, alZa: -1.95, alW: 0.88, rueda: { rF: 0.4, wF: 0.34, zF: 1.55, rT: 0.44, wT: 0.42, zT: -1.42, sal: 0.3 }
-});
+MODELOS2.cupe = {   // superdeportivo en cuña: carrocería de src/huracan.js (medidas de un plano); aquí los huecos para ruedas, pegatinas y alerón
+  molde: { montar: montarHuracan, aleron: aleronHuracan }, gtY: 0.72, abierto: true, sinInterior: true, sinLuces: true,
+  cuerpo: [[2.25, 0.6, 0.22, 0.7, 0.4, 0.55, 0.5], [1.23, 0.92, 0.22, 0.97, 0.7, 0.82, 0.85], [0, 0.88, 0.22, 0.92, 0.82, 0.8, 0.92], [-1.4, 0.93, 0.25, 0.98, 0.98, 0.82, 1.05], [-2.23, 0.8, 0.35, 0.85, 0.9, 0.75, 0.96]],
+  ventana: [-0.78, 0.66], banda: [0.47, 0.76], capo: [0.72, 1.72, 0.7, 0.3], tejado: [1.26, -0.08, 0.62, 0], maletero: [1.0, -2.0, 0.22, 0],
+  num: { s: 0.34, planos: [[1.26, -0.08, 0.34, 0]] }, piloto: 0.9, antena: 0, alDy: 0, alZ: 0, deckY: 0.98, alZa: -1.95, alW: 0.76,
+  fy: 0.55, ty: 0.8, ey: 0.45, escX: [-0.63, 0.63], escZ: -2.16, asiento: [-0.1, 0.75], decal: [0.45, 0.4], suelo: 0.22,
+  rueda: { rF: 0.36, wF: 0.34, xF: 0.872, zF: 1.231, rT: 0.372, wT: 0.42, xT: 0.838, zT: -1.399 }
+};
 v2('pickup', {   // Ford Ranger Raptor: frontal vertical y ancho, capó alto, cabina separada de la caja, ruedas enormes y suspensión alta
   cuerpo: [[2.26, 0.84, 0.58, 0.9, 0.96, 0.82, 1.08], [2.0, 0.92, 0.56, 1.0, 0.98, 0.9, 1.12], [1.3, 0.97, 0.54, 1.06, 1.0, 0.95, 1.14], [0.4, 0.98, 0.54, 1.04, 1.0, 0.96, 1.1], [-0.6, 0.98, 0.54, 1.04, 0.98, 0.97, 1.02], [-1.4, 0.97, 0.56, 1.06, 0.98, 0.95, 1.0], [-2.25, 0.92, 0.58, 1.0, 0.96, 0.9, 0.98]],
   rueda: { r: 0.52, w: 0.44, zF: 1.5, zT: -1.45 }, suelo: 0.52, alW: 1.08
@@ -245,6 +239,38 @@ MODELOS2.pickup.cabina = escalaY(ensanchar(MODELOS2.pickup.cabina, 1.1), 1.2, -0
   P.barraV2 = { w: 1.5, y: P.cabina[1][6] + 0.03, z: P.cabina[1][0] - 0.04, rx: 0 };
   P.piloto = P.cabina[1][6] - 0.3; P.antena += dy; P.asiento = [P.asiento[0], P.asiento[1] + dy]; P.fy += dy; P.ty += dy; P.decal = [P.decal[0] + dy, P.decal[1]]; }
 
+MODELOS2.rally = {   // berlina de rally: src/subaru.js
+  molde: { montar: montarSubaru, aleron: aleronSubaru }, gtY: 0.95, abierto: true, sinInterior: true, sinLuces: true,
+  cuerpo: [[2.2, 0.65, 0.2, 0.75, 0.55, 0.6, 0.7], [1.36, 0.88, 0.25, 0.92, 0.85, 0.8, 1.0], [0, 0.85, 0.28, 0.88, 0.95, 0.8, 1.14], [-1.27, 0.88, 0.25, 0.92, 1.0, 0.8, 1.2], [-2.2, 0.75, 0.35, 0.82, 1.0, 0.7, 1.12]],
+  ventana: [-0.76, 0.84], banda: [0.42, 0.82], capo: [1.1, 1.8, 0.46, 0.1], tejado: [1.63, -0.62, 0.6, 0], maletero: [1.22, -1.85, 0.3, 0],
+  num: { s: 0.4, planos: [[1.63, -0.62, 0.38, 0]] }, piloto: 1.1, antena: 0, alDy: 0, alZ: 0, deckY: 1.16, alZa: -1.95, alW: 0.76,
+  fy: 0.7, ty: 0.9, ey: 0.38, escX: [0.6], escZ: -2.15, asiento: [-0.1, 0.95], decal: [0.55, 0.45], suelo: 0.22,
+  rueda: { r: 0.39, w: 0.33, x: 0.855, zF: 1.36, zT: -1.272 }
+};
+MODELOS2.pickup = {   // pickup de montaña: src/raptor.js
+  molde: { montar: montarRaptor, aleron: aleronRaptor }, gtY: 1.1, abierto: true, sinInterior: true, sinLuces: true,
+  cuerpo: [[2.35, 0.75, 0.62, 0.85, 1.0, 0.75, 1.15], [1.54, 0.9, 0.6, 0.92, 1.2, 0.85, 1.36], [0, 0.9, 0.6, 0.92, 1.32, 0.85, 1.4], [-1.26, 0.9, 0.6, 0.92, 1.36, 0.85, 1.36], [-2.35, 0.82, 0.65, 0.86, 1.34, 0.82, 1.36]],
+  ventana: [-0.66, 0.9], banda: [0.86, 1.3], capo: [1.38, 1.55, 0.7, 0.05], tejado: [1.76, -0.55, 0.7, 0], maletero: [1.36, -1.8, 0, 0],
+  num: { s: 0.44, planos: [[1.76, -0.55, 0.42, 0]] }, piloto: 1.4, antena: 0, alDy: 0, alZ: 0, deckY: 1.36, alZa: -2.2, alW: 0.82,
+  fy: 1.1, ty: 1.2, ey: 0.66, escX: [-0.6, 0.6], escZ: -2.3, asiento: [0, 1.2], decal: [0.9, 0.5], suelo: 0.6,
+  rueda: { r: 0.46, w: 0.42, x: 0.87, zF: 1.543, zT: -1.257 }
+};
+MODELOS2.f1 = {   // monoplaza: src/f1.js; el alerón del garaje sustituye al trasero
+  molde: { montar: montarF1, aleron: aleronF1 }, f1: true, abierto: true, sinCabina: true, sinInterior: true, sinLuces: true, aletas: false, aroRojo: true, ruedaY: -0.05,   // ruedas apoyadas en el suelo, por debajo del alerón delantero
+  cuerpo: [[2.44, 0.06, 0.22, 0.07, 0.28, 0.05, 0.3], [1.55, 0.2, 0.24, 0.21, 0.5, 0.18, 0.53], [0.55, 0.7, 0.14, 0.73, 0.52, 0.66, 0.56], [-0.3, 0.72, 0.14, 0.73, 0.52, 0.6, 0.56], [-1.3, 0.38, 0.13, 0.4, 0.37, 0.3, 0.4], [-2.18, 0.09, 0.3, 0.09, 0.4, 0.07, 0.44]],
+  ventana: [-0.78, 0.58], banda: [0.22, 0.48], capo: [0.5, 1.4, 0.8, 0.05], tejado: [0, 0, 0], maletero: [0.6, -1.2, 0.8, 0.1], anchoD: { capo: 0.22, cola: 0.26 }, toma: false,
+  num: { lado: false, planos: [[0.5, 1.6, 0.26, 0.12], [0.8, -0.95, 0.2, 0.3]] }, piloto: 0.72, antena: 0, alDy: 0, alZ: 0,
+  fy: 0.4, ty: 0.58, ey: 0.46, asiento: [0.05, 0.5], decal: [0.34, 0.26], decalL: 1.7, decalZ: -0.3, suelo: 0.12, escX: [0], escZ: -2.05,
+  rueda: { rF: 0.35, wF: 0.34, xF: 0.95, zF: 1.55, rT: 0.42, wT: 0.5, xT: 0.95, zT: -1.38 }
+};
+MODELOS2.buggy = {   // buggy de dunas: src/buggy.js
+  molde: { montar: montarBuggy, aleron: aleronBuggy }, gtY: 1.05, tubular: true, abierto: true, sinCabina: true, sinInterior: true, sinLuces: true, sinPuertas: true, aletas: false, toma: false,
+  cuerpo: [[2.02, 0.28, 0.62, 0.28, 0.74, 0.26, 0.77], [1.0, 0.62, 0.52, 0.62, 0.97, 0.57, 1.0], [0, 0.73, 0.48, 0.73, 0.95, 0.68, 0.96], [-1.12, 0.46, 0.62, 0.46, 0.96, 0.42, 0.99]],
+  ventana: [-0.68, 0.96], banda: [0.6, 0.91], capo: [1.0, 1.5, 0.8, 0.14], tejado: [0, 0, 0], maletero: [1.0, -1.5, 0, 0], anchoD: { capo: 0.5, cola: 0.4 },
+  num: { s: 0.34, planos: [[1.0, 1.3, 0.3, 0.14]] }, piloto: 1.26, antena: 0, alDy: 0, alZ: 0, deckY: 1.02, alZa: -1.85, alW: 0.72,
+  fy: 0.66, ty: 0.86, ey: 0.8, escX: [-0.25, 0.25], escZ: -1.95, asiento: [-0.34, 0.86], decal: [0.7, 0.3], suelo: 0.5,
+  rueda: { rF: 0.46, wF: 0.39, xF: 0.94, zF: 1.5, rT: 0.55, wT: 0.48, xT: 0.98, zT: -1.3 }
+};
 //V2-FIN
 
 // ---------- acabados de pintura ----------
@@ -253,6 +279,8 @@ const ACABADOS = {
   mate:      { metalness: 0.0, roughness: 1, clearcoat: 0, envMapIntensity: 0.0, color: 0.82 },
   metalico:  { metalness: 0.95, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 2.3 },
   perla:     { metalness: 0.4, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.9, iridescenceThicknessRange: [260, 760], envMapIntensity: 1.6 },
+  metalicoAmarillo: { metalness: 0.45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.9 },
+  trofeo:    { metalness: 1.0, roughness: 0.17, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.9 },
   cromado:   { metalness: 1.0, roughness: 0.04, clearcoat: 0, envMapIntensity: 2.6, blanco: 0.85 }
 };
 
@@ -395,14 +423,18 @@ const encima = (S, ancho, zC, largo, sobre, xC = 0) => (u, v) => { const x = xC 
 
 const conTextura = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
-export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12', neon = null, acabado = 'brillante', estiloFranja = 'doble', llantas = 0xb98a3a, aleron = 'clasico', llama = 0xffaa28, modelo = 'rally', ligero = false, rines = 'clasica' } = {}) {
+export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12', neon = null, acabado = 'brillante', estiloFranja = 'doble', llantas = 0xb98a3a, aleron = 'clasico', llama = 0xffaa28, llamaEstilo = null, modelo = 'rally', ligero = false, rines = 'clasica' } = {}) {
   const M = (VERSION.v2 && MODELOS2[modelo]) || MODELOS[modelo] || MODELOS.rally;
   const RUE = M.rueda, dN = M.dN ?? 0;
   const defRueda = (del) => { const r = del ? (RUE.rF ?? RUE.r) : (RUE.rT ?? RUE.r), w = del ? (RUE.wF ?? RUE.w) : (RUE.wT ?? RUE.w), z = del ? RUE.zF : RUE.zT; let x = del ? (RUE.xF ?? RUE.x) : (RUE.xT ?? RUE.x); if (x == null) x = anchoMax(M.cuerpo, z) - w / 2 + (M.rueda.sal ?? 0.05); return { r, w, z, x }; };
-  const AC = ACABADOS[acabado] || ACABADOS.brillante;
+  const oro = color === ORO_CAMPEON;   // el oro del ganador es un trofeo: su acabado no se puede cambiar
+  if (oro) { color = 0xf6cf6a; llantas = 0xf0c455; }
+  // el amarillo metalizado que se compra queda amarillo limón, para que no se pueda confundir con el oro
+  else if (color === 0xffc21a && acabado === 'metalico') { color = 0xffe600; acabado = 'metalicoAmarillo'; }
+  const AC = oro ? ACABADOS.trofeo : ACABADOS[acabado] || ACABADOS.brillante;
   const { color: kc, blanco, ...PROP } = AC;
   const pintura = (c) => { const col = new THREE.Color(c); if (kc) col.multiplyScalar(kc); if (blanco) col.lerp(new THREE.Color(0xeef2f8), blanco); if (ligero && !PROP.iridescence) { const { clearcoat, clearcoatRoughness, ...basico } = PROP; return new THREE.MeshStandardMaterial({ ...basico, roughness: clearcoat ? Math.min(basico.roughness, 0.2) : basico.roughness, color: col, envMap: ENTORNO || null }); }   // en carrera: sin capa de barniz (mucho más barato de pintar)
-    return new THREE.MeshPhysicalMaterial({ ...PROP, color: col, envMap: ENTORNO || null }); };
+    return new THREE.MeshPhysicalMaterial({ ...PROP, color: col, envMap: (oro && ENTORNO_ORO) || ENTORNO || null }); };
   const mPint = pintura(color);
   const mPintD = mPint.clone(); mPintD.side = THREE.DoubleSide;
   const mCristal = new (ligero ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0x0d1822, metalness: 0.1, roughness: 0.04, transparent: true, opacity: 0.94, envMap: ENTORNO || null, envMapIntensity: 0.45 });
@@ -419,9 +451,10 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   const xLado = (y) => (wb + (wh - wb) * Math.min(1, Math.max(0, (y - yb) / (ys - yb)))) * 0.985 + 0.01;
 
   // carrocería, cristales y techo pintado
-  cuerpo.add(loft(M.cuerpo, mPint, { sub: 7 }));
+  if (M.molde) M.molde.montar(cuerpo, { mPint, mCristal, mNegro, mCromo, env: ENTORNO || null });
+  else cuerpo.add(loft(M.cuerpo, mPint, { sub: 7 }));
   for (const ex of (M.extra || [])) cuerpo.add(loft(ex, mPint, { sub: 6 }));
-  if (M.sinCabina) { /* coche abierto */ }
+  if (M.sinCabina || M.molde) { /* coche abierto, o habitáculo ya incluido */ }
   else if (M.opaca || M.cabPint) cuerpo.add(loft(M.cabina, mPint, { sub: 4, iter: M.cabIter ?? 2 }));
   else {
     cuerpo.add(loft(M.cabina, mCristal, { sub: 5 }));
@@ -481,7 +514,7 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   }
   // faldones, splitter, difusor
   if (!M.abierto) { poner(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.5), mNegro), 0.9, M.suelo ?? 0.33, 0); poner(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.5), mNegro), -0.9, M.suelo ?? 0.33, 0);
-  poner(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.22), mNegro), 0, (M.suelo ?? 0.31) - 0.02, 2.1 + dN); if (M.extras2 !== 'rally' && M.extras2 !== 'cupe') poner(new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.3), mNegro), 0, (M.suelo ?? 0.33) + 0.03, -2.2); }
+  if (!(M.molde && M.tubular)) poner(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.22), mNegro), 0, (M.suelo ?? 0.31) - 0.02, 2.1 + dN); if (M.extras2 !== 'rally' && M.extras2 !== 'cupe') poner(new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.3), mNegro), 0, (M.suelo ?? 0.33) + 0.03, -2.2); }
   // toma de aire del capó, parrilla con lamas
   if (M.toma) poner(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.45), mNegro), 0, 0.97, 1.08, 0.22);
   if (!M.abierto && !M.raptor) { poner(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 0.05), mNegro), 0, M.fy - 0.12, 2.14 + dN);
@@ -504,8 +537,10 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   const ponerA = (m, x, y, z, rx = 0) => { m.position.set(x, y, z); m.rotation.x = rx; alt.add(m); return m; };
   const bx = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   const mFr = new THREE.MeshStandardMaterial({ color: franja, roughness: 0.5 });
-  const dY = M.cajaAuto ? alturaTecho(M.cuerpo, -1.4) + 0.45 : (M.deckY ?? 1.0), aZ = M.alZa ?? -1.95, aW = M.alW ?? 0.97;   // altura de la cubierta trasera, posición y semianchura del alerón
-  if (M.f1) { /* el monoplaza lleva su propia ala trasera: el alerón del garaje la sustituye (más abajo) */ }
+  const dY = M.molde && aleron === 'gt' ? M.gtY : M.cajaAuto ? alturaTecho(M.cuerpo, -1.4) + 0.45 : (M.deckY ?? 1.0), aZ = M.alZa ?? -1.95, aW = M.alW ?? 0.97;   // altura de la cubierta trasera, posición y semianchura del alerón
+  if (M.f1) { if (M.molde) M.molde.aleron(alt, mPint, mNegro, aleron); /* en el monoplaza el alerón del garaje sustituye al trasero */ }
+  else if (M.molde && aleron === 'clasico') M.molde.aleron(alt, mPint, mNegro);
+  else if (M.molde && (aleron === 'gt' || (aleron === 'ducktail' && !M.tubular))) alerones(alt, cuerpo, aleron, { mPint, mNegro, mFr, ancho: aW });
   else if (M.tubular) {   // buggy: alas sobre tubos que nacen de la tapa del motor; más anchas y bajas, con placas laterales
     const tubo = (x, y, z, h, rx) => ponerA(bx(0.045, h, 0.05, mNegro), x, y, z, rx);
     if (aleron === 'clasico') {
@@ -544,7 +579,7 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   { const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.3, metalness: 0.1 })); h.position.set(M.f1 ? 0 : 0.36, M.piloto, M.asiento[0] + 0.1); cuerpo.add(h);
     const v = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, 6.3, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: 0x111820, roughness: 0.1 })); v.position.copy(h.position); v.position.z += 0.03; cuerpo.add(v); }
   // dorsales
-  const tex = texturaNumero(numero, '#ffffff', '#16161a');
+  const tex = oro ? texturaCampeon(numero) : texturaNumero(numero, '#ffffff', '#16161a');
   const mNum = () => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });   // encima de las pegatinas
   const ponerNum = (geo) => { const d = geo; d.renderOrder = 6; cuerpo.add(d); };
   if (dorsal) for (const lado of [-1, 1]) {
@@ -563,21 +598,23 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   const mNeum = new THREE.MeshStandardMaterial({ color: 0x0f0f12, roughness: 0.9 });
   const mLlanta = new THREE.MeshStandardMaterial({ color: llantas, roughness: 0.22, metalness: 0.9, envMap: ENTORNO || null, envMapIntensity: 1.4 });
   const mDisco = new THREE.MeshStandardMaterial({ color: 0x8a8d94, roughness: 0.35, metalness: 0.9 }), mDisco2 = new THREE.MeshStandardMaterial({ color: 0x121216, roughness: 0.7 });
+  const mTuerca = new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.3, metalness: 0.7, envMap: ENTORNO || null });
   for (const [sg, delantera] of [[-1, true], [1, true], [-1, false], [1, false]]) {
     const d = defRueda(delantera);
-    const pivote = new THREE.Group(); pivote.position.set(sg * d.x, d.r + 0.05, d.z);       // +0.05: el neumático nunca se hunde en el suelo
+    const pivote = new THREE.Group(); pivote.position.set(sg * d.x, d.r + 0.05 + (M.ruedaY || 0), d.z);       // +0.05: el neumático nunca se hunde en el suelo
     const giro = new THREE.Group();
-    construirRueda(giro, rines, d.r, d.w, sg, { mNeum, mLlanta, mDisco, mDisco2, mCromo });
+    construirRueda(giro, rines, d.r, d.w, sg, { mNeum, mLlanta, mDisco, mDisco2, mCromo, mTuerca });
     fusionar(giro); pivote.add(giro);
     const pinza = new THREE.Mesh(new THREE.BoxGeometry(0.05, d.r * 0.42, 0.2), new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.4 })); pinza.position.set(sg * (d.w / 2 - 0.15), d.r * 0.22, d.r * 0.42); pivote.add(pinza);
+    if (M.aroRojo) { const aro = new THREE.Mesh(new THREE.TorusGeometry(d.r * 0.8, 0.012, 8, 48), new THREE.MeshStandardMaterial({ color: 0xe0231a, roughness: 0.6 })); aro.position.x = sg * (d.w / 2 + 0.003); aro.rotation.y = Math.PI / 2; pivote.add(aro); }
     raiz.add(pivote);
     ruedas.push({ pivote, giro, delantera, r: d.r, w: d.w });
   }
-  if (M.f1) {   // brazos de suspensión que unen cada rueda con el chasis
+  if (M.f1 && !M.molde) {   // brazos de suspensión que unen cada rueda con el chasis
     for (const rw of ruedas) { const br = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(rw.pivote.position.x) - 0.35, 0.03, 0.05), mNegro); br.position.set(Math.sign(rw.pivote.position.x) * (Math.abs(rw.pivote.position.x) + 0.35) / 2 * 0.98, rw.pivote.position.y + 0.02, rw.pivote.position.z); cuerpo.add(br); }
   }
   // suelo del coche (para que no se vea por debajo)
-  poner(new THREE.Mesh(new THREE.BoxGeometry(M.f1 ? 0.7 : 1.6, 0.05, M.f1 ? 4.1 : M.abierto ? 3.7 : 4.2), mNegro), 0, M.suelo ?? 0.3, 0);
+  if (!M.molde) poner(new THREE.Mesh(new THREE.BoxGeometry(M.f1 ? 0.7 : 1.6, 0.05, M.f1 ? 4.1 : M.abierto ? 3.7 : 4.2), mNegro), 0, M.suelo ?? 0.3, 0);
   // ---------- piezas propias de cada modelo ----------
   const bx2 = (w, h, d, x, y, z, mat = mNegro, rx = 0) => poner(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), x, y, z, rx);
   const mGrafito = new THREE.MeshStandardMaterial({ color: 0x2a2c33, roughness: 0.45, metalness: 0.6 });
@@ -701,7 +738,7 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
     bx2(0.5, 0.55, 0.08, 0.36, 0.95, -0.42, mNegro);                                          // respaldo del asiento
     poner(caja(0.9, 0.12, 0.05, 0xff2a1a, { emissive: 0xff2010 }), 0, 0.78, -1.93); for (const l of [-1, 1]) poner(caja(0.2, 0.16, 0.06, 0xff2a1a, { emissive: 0xff2010 }), l * 0.5, 0.74, -1.93);   // pilotos pegados al panel trasero
   }
-  if (M.f1) {      // monoplaza: alerones, pontones, caja de aire, halo (todo apoyado en la carrocería)
+  if (M.f1 && !M.molde) {      // monoplaza: alerones, pontones, caja de aire, halo (todo apoyado en la carrocería)
     const mOsc = new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 1 });
     bx2(2.0, 0.035, 0.5, 0, 0.1, 2.12, mNegro); bx2(1.9, 0.03, 0.22, 0, 0.17, 2.0, mPint); bx2(0.07, 0.05, 0.3, 0, 0.15, 2.3, mPint);   // alerón delantero y punta del morro
     for (const l of [-1, 1]) {
@@ -732,7 +769,7 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
     if (alaF1) { bx2(1.4, 0.04, 0.3, 0, 1.18, -2.14, mPint, 0.4); bx2(1.4, 0.05, 0.4, 0, 1.0, -2.1, mNegro, 0.14); } bx2(1.05, 0.03, 0.22, 0, 0.58, -2.34, mNegro, 0.1);
     bx2(0.92, 0.05, 0.26, 0, 0.19, -2.2, mNegro, -0.18);
   }
-  if (M.f1) {   // alerón elegido en el monoplaza: GT = ala de tres elementos y placas altas; cola de pato = solo un gurney sobre la tapa del motor
+  if (M.f1 && !M.molde) {   // alerón elegido en el monoplaza: GT = ala de tres elementos y placas altas; cola de pato = solo un gurney sobre la tapa del motor
     if (aleron === 'gt') { bx2(1.5, 0.05, 0.46, 0, 1.08, -2.14, mNegro, 0.16); bx2(1.5, 0.04, 0.3, 0, 1.3, -2.2, mPint, 0.5); for (const l of [-1, 1]) bx2(0.04, 0.74, 0.84, l * 0.78, 1.1, -2.16, mFr); bx2(0.08, 0.84, 0.14, 0, 0.62, -2.0, mNegro); }
     else if (aleron === 'ducktail') { bx2(0.9, 0.05, 0.32, 0, 0.62, -2.12, mPint, 0.3); bx2(0.08, 0.2, 0.12, 0, 0.5, -2.0, mNegro); }
   }
@@ -740,12 +777,16 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
 
   // --- luz de suelo (solo en estilos de neón) ---
   const haces = [];
-  const rad = (rgb) => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, rgb + '0.55)'); gr.addColorStop(0.45, rgb + '0.22)'); gr.addColorStop(1, rgb + '0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const rad = (rgb) => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, rgb + '0.9)'); gr.addColorStop(0.45, rgb + '0.45)'); gr.addColorStop(1, rgb + '0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
   if (neon !== null) {
     const c = new THREE.Color(neon), rgb = 'rgba(' + Math.round(c.r * 255) + ',' + Math.round(c.g * 255) + ',' + Math.round(c.b * 255) + ',';
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2), new THREE.MeshBasicMaterial({ map: rad(rgb), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
+    // luz repartida bajo el coche: mancha suave con forma de rectángulo redondeado, más intensa pegada al chasis y que se apaga hacia fuera
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const g = cv.getContext('2d');
+    g.shadowColor = rgb + '1)'; g.shadowBlur = 34; g.fillStyle = rgb + '0.95)';
+    for (let k = 0; k < 2; k++) { g.beginPath(); g.roundRect(30, 50, 68, 156, 18); g.fill(); }
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 7.2), new THREE.MeshBasicMaterial({ map: tx, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
     glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.1, 0); raiz.add(glow);
-    if (!M.f1) for (const lado of [-1, 1]) { const tira = caja(0.06, 0.07, 3.3, neon, { emissive: neon }); tira.position.set(lado * 0.965, 0.46, 0); cuerpo.add(tira); }
   }
 
   // --- llamaradas del escape (boost): conos aditivos anidados que tiemblan y se alargan ---
@@ -755,12 +796,29 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   for (const l of (M.escX || [-0.45, 0.45])) {
     const gr = new THREE.Group(); gr.position.set(l, M.ey, (M.escZ ?? -2.22) - 0.13); gr.visible = false;
     const capas = [mkCono(0.2, 3.4, lc, 0.45), mkCono(0.14, 2.7, lcMedio, 0.6), mkCono(0.075, 1.9, lcClaro, 0.85), mkCono(0.3, 1.5, lc, 0.18)];
+    if (llamaEstilo) {   // llamas de fidelidad: más grandes, con núcleo brillante y chispas que salen disparadas
+      capas[2].material.opacity = 0.3; capas[1].material.opacity = 0.42; capas[0].material.opacity = 0.6; const extra = mkCono(0.17, llamaEstilo === 'arcoiris' ? 4.8 : 3.8, lc, 0.5); capas.push(extra); gr.add(extra);
+      gr.userData.chispas = []; const nCh = llamaEstilo === 'arcoiris' ? 9 : 5;
+      for (let j = 0; j < nCh; j++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), new THREE.MeshBasicMaterial({ color: llamaEstilo === 'arcoiris' ? 0xffffff : lcClaro, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.userData.fase = j / nCh; s.userData.dx = (Math.random() - 0.5) * 0.9; s.userData.dy = (Math.random() - 0.3) * 0.7; gr.add(s); gr.userData.chispas.push(s); }
+    }
     capas.forEach((c) => gr.add(c)); gr.userData.capas = capas; raiz.add(gr); llamas.push(gr);
     // chispas de la boca del escape
     const chis = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })); gr.add(chis); gr.userData.chis = chis;
   }
+  // destellos de trofeo
+  const destellos = [];
+  if (oro) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); g.translate(32, 32);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 30); gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,230,150,.55)'); gr.addColorStop(1, 'rgba(255,200,60,0)');
+    for (const [sx, sy] of [[1, 0.09], [0.09, 1], [0.3, 0.3]]) { g.save(); g.scale(sx, sy); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 30, 0, 6.2832); g.fill(); g.restore(); }
+    const map = new THREE.CanvasTexture(cv);
+    for (const [x, y, z] of [[0.86, 0.85, 1.2], [-0.6, 1.25, -0.3], [-0.9, 0.7, -1.4], [0.4, 1.0, -2.0], [-0.7, 0.75, 1.9], [0.92, 0.8, -0.7]]) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sp.position.set(x, y, z); sp.scale.setScalar(0.001); raiz.add(sp); destellos.push(sp);
+    }
+  }
   let largo = 0;
   function animar(t, activo, dt = 0.016) {
+    destellos.forEach((sp, k) => { const u = (t * 0.55 + k * 0.37) % 1; sp.scale.setScalar(u < 0.3 ? Math.sin(u / 0.3 * Math.PI) * 0.5 + 0.001 : 0.001); });
     largo += ((activo ? 1 : 0) - largo) * Math.min(1, dt * (activo ? 14 : 9));
     const v = largo > 0.03;
     for (let i = 0; i < llamas.length; i++) {
@@ -768,6 +826,11 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
       const ps = gr.userData.capas, f = 0.8 + Math.sin(t * 47 + i * 2.1) * 0.12 + Math.sin(t * 91 + i) * 0.1 + Math.random() * 0.08;
       ps.forEach((c, k) => { c.scale.set(1 + Math.sin(t * 60 + k * 1.7 + i) * 0.12, 1 + Math.cos(t * 73 + k) * 0.12, largo * f * (k === 3 ? 1 : 1)); c.rotation.z = t * (5 + k * 2); });
       gr.userData.chis.scale.setScalar(0.6 + Math.random() * 0.5);
+      if (llamaEstilo) {
+        gr.scale.setScalar(llamaEstilo === 'arcoiris' ? 1.45 : 1.25); gr.userData.chis.material.color.copy(llamaEstilo === 'arcoiris' ? ps[0].material.color : lcClaro);
+        if (llamaEstilo === 'arcoiris') ps.forEach((c, k2) => c.material.color.setHSL((t * 0.9 + k2 * 0.22 + i * 0.5) % 1, 1, 0.5));
+        for (const s of gr.userData.chispas) { const u = (t * 2.6 + s.userData.fase) % 1; s.position.set(s.userData.dx * u, s.userData.dy * u, -u * 4.2 * largo); s.scale.setScalar(Math.max(0.05, 1.2 - u)); s.material.opacity = 0.95 * (1 - u); if (llamaEstilo === 'arcoiris') s.material.color.setHSL((t * 0.9 + s.userData.fase) % 1, 1, 0.65); }
+      }
     }
   }
 

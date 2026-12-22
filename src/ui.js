@@ -18,10 +18,11 @@ export const fmtTiempo = (s) => { const m = Math.floor(s / 60), r = s - m * 60; 
 export const fechaDe = (semilla) => { const d = String(semilla); return d.slice(6, 8) + '/' + d.slice(4, 6) + '/' + d.slice(0, 4); };
 const ICONO_TAB = { carrera: '🏁', garaje: '🔧', tienda: '🛒', ranking: '🏆', amigos: '👥', perfil: '👤', mapas: '🗺️' };
 const TABS = [['carrera', 'race'], ['garaje', 'garage'], ['ranking', 'ranking'], ['mapas', 'maps'], ['amigos', 'friends'], ['perfil', 'profile']];
-const GLIFO = { brillante: '✦', mate: '▬', metalico: '◈', doble: '▌▐', ninguna: '∅', lateral: '▬▬', completa: '█', clasico: '⌐', ninguno: '∅', ducktail: '⎺', gt: '⎴', perla: '◉', cromado: '⬤', llamas: '🔥', rayo: '⚡', velocidad: '≋', damero: '🏁', tribal: '☬', garras: '𝍖', estrellas: '★', rally: '🚗', cupe: '🏎️', pickup: '🛻', buggy: '🚙', f1: '🏎️', clasica: '✱', deportiva: '✺', turbina: '✷', malla: '⌗', tuerca: '⬢', disco: '◍' };
+const GLIFO = { brillante: '✦', mate: '▬', metalico: '◈', doble: '▌▐', ninguna: '∅', lateral: '▬▬', completa: '█', clasico: '⌐', ninguno: '∅', ducktail: '⎺', gt: '⎴', perla: '◉', cromado: '⬤', llamas: '🔥', rayo: '⚡', velocidad: '≋', damero: '🏁', tribal: '☬', garras: '𝍖', estrellas: '★', rally: '🚗', cupe: '🏎️', pickup: '🛻', buggy: '🚙', f1: '🏎️', skyline: '🚘', clasica: '✱', deportiva: '✺', turbina: '✷', malla: '⌗', tuerca: '⬢', disco: '◍' };
 
 const avatarDe = (a, def = '🏎️') => POR_ID[clave('avatar', a)]?.valor || (a && String(a).length <= 4 ? esc(a) : def);
 
+const fondoMuestra = (x) => x.estilo === 'arcoiris' ? 'conic-gradient(#ff3b3b,#ffd23f,#3bff8a,#35d0ff,#a855ff,#ff4fd8,#ff3b3b)' : hex(x.valor);
 export function crearUI(ctx) {
   const { perfil, semilla } = ctx;
   let amigosDatos = ctx.demoAmigos || {}, tab = 'carrera', cat = 'pintura', sel = null, confirmando = null, rankDatos = ctx.demoRanking ? ctx.demoRanking.hoy : null, histDatos = ctx.demoRanking ? ctx.demoRanking.hist : null, rkVista = 'hoy', rankCargando = false, backupTxt = '', ui = {};
@@ -53,7 +54,7 @@ export function crearUI(ctx) {
   // ---------- helpers ----------
   const equipado = (c) => perfil.d.equipo[c];
   const muestra = (x, vista) => {
-    if (vista === 'color') return `<i class="sw" style="background:${hex(x.valor)}"></i>`;
+    if (vista === 'color') return `<i class="sw" style="background:${fondoMuestra(x)}"></i>`;
     if (vista === 'emoji') return `<span class="em">${x.valor}</span>`;
     return `<span class="gl">${GLIFO[x.valor] || '•'}</span>`;
   };
@@ -337,7 +338,7 @@ export function crearUI(ctx) {
     const d = perfil.d, e = d.equipo, p = progresoNivel(d.xp), mod = POR_ID[clave('coche', e.coche)];
     const filas = CATEGORIAS.filter((c) => c.id !== 'coche' && c.id !== 'avatar').map((c) => {
       const x = POR_ID[clave(c.id, e[c.id])]; if (!x) return '';
-      return `<div class="mc-fila"><span>${esc(nombreDe(c.n))}</span><b>${c.vista === 'color' ? `<i class="sw" style="background:${hex(x.valor)}"></i>` : ''}${esc(nombreDe(x.n))}</b></div>`;
+      return `<div class="mc-fila"><span>${esc(nombreDe(c.n))}</span><b>${c.vista === 'color' ? `<i class="sw" style="background:${fondoMuestra(x)}"></i>` : ''}${esc(nombreDe(x.n))}</b></div>`;
     }).join('');
     $('pantalla').innerHTML = `
       <button class="mc-atras" data-tab="perfil">← ${t('profile')}</button>
