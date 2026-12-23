@@ -23,15 +23,15 @@ export const LOGROS = [
   { id: 'derrape',  n: ['Rey del derrape', 'Drift king'],           d: ['Acumula 5 minutos derrapando', 'Drift for 5 minutes in total'], monedas: 75, ok: (p) => p.stats.derrapeSeg >= 300, prog: (p) => [Math.floor(p.stats.derrapeSeg), 300] },
   { id: 'boost',    n: ['A fondo', 'Full send'],                    d: ['Acumula 3 minutos de boost', 'Use 3 minutes of boost in total'], monedas: 75, ok: (p) => p.stats.boostSeg >= 180, prog: (p) => [Math.floor(p.stats.boostSeg), 180] },
   { id: 'km',       n: ['Maratón', 'Marathon'],                     d: ['Recorre 42 km en total', 'Drive 42 km in total'],   monedas: 100, ok: (p) => p.stats.km >= 42, prog: (p) => [Math.floor(p.stats.km), 42] },
-  { id: 'tienda',   n: ['Primer capricho', 'First treat'],          d: ['Compra tu primer objeto', 'Buy your first item'],   monedas: 20,  ok: (p) => Object.keys(p.poseidos).length > 0, prog: (p) => [Object.keys(p.poseidos).length, 1] },
-  { id: 'garaje',   n: ['Coche único', 'One of a kind'],            d: ['Cambia 5 piezas de tu coche', 'Change 5 parts of your car'], monedas: 50, ok: (p) => Object.keys(p.poseidos).length >= 5, prog: (p) => [Object.keys(p.poseidos).length, 5] },
+  { id: 'tienda',   n: ['Primer capricho', 'First treat'],          d: ['Compra tu primer objeto', 'Buy your first item'],   monedas: 20,  ok: (p) => Object.keys(p.poseidos).filter((k) => !k.startsWith('gorro:')).length > 0, prog: (p) => [Object.keys(p.poseidos).filter((k) => !k.startsWith('gorro:')).length, 1] },
+  { id: 'garaje',   n: ['Coche único', 'One of a kind'],            d: ['Cambia 5 piezas de tu coche', 'Change 5 parts of your car'], monedas: 50, ok: (p) => Object.keys(p.poseidos).filter((k) => !k.startsWith('gorro:')).length >= 5, prog: (p) => [Object.keys(p.poseidos).filter((k) => !k.startsWith('gorro:')).length, 5] },
   { id: 'despegue', n: ['Despegue', 'Liftoff'],                      d: ['Haz tu primer salto', 'Make your first jump'],        monedas: 20,  ok: (p) => p.stats.saltos >= 1,   prog: (p) => [p.stats.saltos, 1] },
   { id: 'acrobata', n: ['Acróbata', 'Stuntman'],                      d: ['Haz 25 saltos en total', 'Make 25 jumps in total'],    monedas: 100, ok: (p) => p.stats.saltos >= 25,  prog: (p) => [p.stats.saltos, 25] },
   { id: 'limpia',   n: ['Carrera limpia', 'Clean run'],              d: ['Termina sin ningún golpe', 'Finish without a single hit'], monedas: 40, ok: (p) => p.stats.limpias >= 1,  prog: (p) => [p.stats.limpias, 1] },
   { id: 'limpia10', n: ['Manos de seda', 'Smooth hands'],            d: ['10 carreras limpias', '10 clean runs'],               monedas: 150, ok: (p) => p.stats.limpias >= 10, prog: (p) => [p.stats.limpias, 10] },
   { id: 'nivel5',   n: ['Veterano', 'Veteran'],                      d: ['Llega al nivel 5', 'Reach level 5'],                  monedas: 60,  ok: (p) => nivelDe(p.xp) >= 5,    prog: (p) => [nivelDe(p.xp), 5] },
   { id: 'nivel10',  n: ['Leyenda', 'Legend'],                        d: ['Llega al nivel 10', 'Reach level 10'],                monedas: 250, ok: (p) => nivelDe(p.xp) >= 10,   prog: (p) => [nivelDe(p.xp), 10] },
-  { id: 'colec',    n: ['Coleccionista', 'Collector'],               d: ['Ten 3 coches comprados', 'Own 3 purchased cars'],     monedas: 120, ok: (p) => Object.keys(p.poseidos).filter(k => k.startsWith('coche:')).length >= 3, prog: (p) => [Object.keys(p.poseidos).filter(k => k.startsWith('coche:')).length, 3] }
+  { id: 'colec',    n: ['Coleccionista', 'Collector'],               d: ['Ten 3 coches comprados', 'Own 3 purchased cars'],     monedas: 120, ok: (p) => Object.keys(p.poseidos).filter((k) => !k.startsWith('gorro:')).filter(k => k.startsWith('coche:')).length >= 3, prog: (p) => [Object.keys(p.poseidos).filter((k) => !k.startsWith('gorro:')).filter(k => k.startsWith('coche:')).length, 3] }
 ];
 
 // ---------- creación y guardado ----------
@@ -94,7 +94,28 @@ export class Perfil {
     this.guardar(); return { antes, ahora: nuevo, quitado };
   }
   ponerNumero(n) { n = String(n).replace(/\D/g, '').slice(0, 2); if (!n) n = '12'; this.d.numero = n; this.guardar(); }
-  nombreAzar() { const a = ['Turbo', 'Drift', 'Nitro', 'Rayo', 'Fuego', 'Lobo', 'Halcon', 'Cobra', 'Trueno', 'Sombra', 'Rally', 'Piloto'], i = Math.floor(Math.random() * a.length); return a[i] + (10 + Math.floor(Math.random() * 90)); }
+  // nombre al azar en inglés, con formatos distintos para que parezca puesto por una persona
+  nombreAzar() {
+    const de = (s) => { const a = s.split(' '); return a[Math.floor(Math.random() * a.length)]; }, num = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    const adj = 'Silent Rusty Lucky Wild Sneaky Frosty Salty Dusty Mighty Lazy Crazy Smoky Neon Iron Velvet Atomic Cosmic Shady Swift Loose Greasy Midnight Sunny Grumpy Turbo Nitro Drifty Slidey Rowdy Sleepy Jolly Hasty Gritty Electric Feral Mellow Tiny Big Cheeky Hungry';
+    const sust = 'Fox Otter Wolf Badger Hawk Moose Panda Gecko Raven Shark Bandit Pilot Rider Racer Piston Gasket Clutch Apex Pickle Waffle Noodle Biscuit Comet Rocket Ghost Ninja Wizard Goose Walrus Yeti Coyote Falcon Mango Toast Cactus Beaver Lynx Turtle Donut Skid';
+    const nick = 'Alex Sam Max Jake Leo Nate Finn Cody Ryan Tyler Mason Owen Luke Kai Zoe Mia Lily Ava Nora Ruby Jess Theo Milo Jonah Dylan Eli Noah Liam Aria Maya';
+    const cola = 'drives drifts slides racing gg rl sideways onwheels';
+    const f = [
+      () => de(adj) + de(sust),
+      () => de(adj) + de(sust) + num(2, 99),
+      () => de(sust) + num(7, 999),
+      () => de(nick) + '_' + de(cola),
+      () => de(nick) + num(3, 2012),
+      () => (de(adj) + '_' + de(sust)).toLowerCase(),
+      () => de(nick).toLowerCase() + '.' + de(sust).toLowerCase(),
+      () => 'x' + de(sust) + 'x',
+      () => 'Its' + de(nick),
+      () => de(sust) + de('Boy Girl King Queen Guy Lord Boss')
+    ];
+    for (let i = 0; i < 20; i++) { const n = f[Math.floor(Math.random() * f.length)](); if (n.length <= 14) return n; }
+    return de(sust) + num(10, 99);
+  }
   nombreSeguro() { if (!this.d.nombre) { this.ponerNombre(this.nombreAzar()); this.d.nombreAuto = true; this.guardar(); } return this.d.nombre; }
   ponerNombre(s) { this.d.nombre = String(s).replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 14); this.d.nombreAuto = false; this.guardar(); }
   ponerIdioma(l) { this.d.idioma = l; this.guardar(); }
@@ -109,6 +130,7 @@ export class Perfil {
     const previo = d.dias[semilla] || { mejor: 0, n: 0 };
     const primeraDelDia = previo.n === 0, mejora = !primeraDelDia && tiempo < previo.mejor, esMejor = primeraDelDia || mejora;
     const nivelAntes = this.nivel;
+    if (semilla === 20261224) d.poseidos['gorro:papanoel'] = true;   // regalo de Nochebuena
     const r = { primeraDelDia, mejora, esMejor, lineas: [], monedas: 0, xp: 0, logros: [], subeNivel: false, racha: 0 };
     if (primeraDelDia) {
       if (s.ultimoDia === dia - 1) s.racha++; else if (s.ultimoDia !== dia) s.racha = 1;

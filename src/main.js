@@ -78,13 +78,15 @@ $('juego').appendChild(renderer.domElement);
 const LARGO = Number(Q.get('len')) || LARGO_DEF;
 const circuito = crearCircuitoDelDia(semilla, LARGO, Q.get('rule'));
 circuito.dia = Q.has('day') || (circuito.puerto && !Q.get('estilo'));
-circuito.estilo = (circuito.dia || (circuito.regla.id === 'noche' && !Q.get('estilo'))) ? '' : (['atardecer', 'lluvia', 'comic'].includes(Q.get('estilo')) ? Q.get('estilo') : (Q.get('estilo') === 'neon' ? '' : 'atardecer'));
+circuito.estilo = (circuito.dia || ((circuito.regla.id === 'noche' || circuito.navidad) && !Q.get('estilo'))) ? '' : (['atardecer', 'lluvia', 'comic'].includes(Q.get('estilo')) ? Q.get('estilo') : (Q.get('estilo') === 'neon' ? '' : 'atardecer'));
 // perfil del jugador (monedas, tienda, garaje) e idioma
 const perfil = (DEMO || new URLSearchParams(location.search).has('todo')) ? Perfil.pruebaTodo() : new Perfil();
 const datosDemo = DEMO ? prepararDemo(perfil, semilla, circuito) : null;
 ponerIdioma(detectar(perfil.d.idioma));
 // solo puntúa (monedas, ranking) el tramo de HOY, sin trucos de URL
 const puntua = !DEMO && !Q.has('todo') && !Q.has('seed') && !MAPA && !Q.has('len') && !Q.has('rule') && !Q.has('day') && !BOT;
+// Nochebuena: todos estrenan el gorro de Papá Noel puesto (una sola vez; luego cada uno puede quitárselo en el garaje)
+if (circuito.navidad && !MAPA && !DEMO && !perfil.d.gorroNav) { perfil.d.gorroNav = true; perfil.d.poseidos['gorro:papanoel'] = true; perfil.d.equipo.gorro = 'papanoel'; perfil.guardar(); }
 let ui = null;
 const mundo = construirMundo(circuito, renderer);
 const { scene, sol, dirSol, AC, NOCHE, NEON, EST, trozos } = mundo;
@@ -136,7 +138,7 @@ let estado;   // menu | cuenta | carrera | fin (se asigna más abajo)
 function opcionesCoche() {
   const eq = perfil.d.equipo, pv = (ui && ui.previas) || {};
   const v = (cat) => POR_ID[clave(cat, pv[cat] || eq[cat])].valor;
-  const o = { color: v('pintura'), franja: v('franja'), estiloFranja: v('estiloFranja'), acabado: v('acabado'), llantas: v('llantas'), rines: v('rines'), aleron: v('aleron'), llama: v('llama'), llamaEstilo: POR_ID[clave('llama', pv.llama || eq.llama)].estilo || null, modelo: v('coche'), numero: pv.__numero || perfil.d.numero };
+  const o = { gorro: v('gorro'), luces: v('luces'), color: v('pintura'), franja: v('franja'), estiloFranja: v('estiloFranja'), acabado: v('acabado'), llantas: v('llantas'), rines: v('rines'), aleron: v('aleron'), llama: v('llama'), llamaEstilo: POR_ID[clave('llama', pv.llama || eq.llama)].estilo || null, modelo: v('coche'), numero: pv.__numero || perfil.d.numero };
   { const nid = pv.neon || eq.neon; if (nid && nid !== 'ninguno') o.neon = POR_ID[clave('neon', nid)].valor; }
   if (EST === 'lluvia' || EST === 'comic') return o;
   if (o.neon === undefined && NOCHE && EST !== 'atardecer') o.neon = AC.a;
@@ -169,6 +171,7 @@ if (EST === 'lluvia') {
 }
 construirModelo();
 const coche = nuevoCoche(circuito);
+let nRegalosVisto = 0;
 let atasco = 0, yaRodo = false;   // si el coche se queda clavado más de 2 s, vuelve solo a la carretera (+3 s, igual que la tecla F)
 let hits = 0, ultHit = -9;   // golpes contra barreras/árboles (cada impacto una vez, con pausa de 0,6 s; cuenta también los roces)
 let grab = new Grabador(), recuperarPend = false, stDerrape = 0, stBoost = 0, stGolpes = 0, stSaltos = 0, yaAire = false;
@@ -351,6 +354,7 @@ function textosMenu() {
   $('m-regla').textContent = rg.nombre; $('m-regla-desc').textContent = rg.desc; $('regla-hud').textContent = rg.nombre;
   if (circuito.nieve) $('hits').style.display = 'none';   // en la nieve el contador de golpes no pinta nada
   if (circuito.regla.sinNitro) for (const id of ['tbar', 'tlabel', 'b-boost', 'm-tip', 'm-tip2']) $(id).style.display = 'none';   // NO BOOST: fuera la barra, el botón y los consejos del boost
+  if (circuito.regla.regalos) for (const id of ['m-tip', 'm-tip2']) $(id).textContent = t('gift_tip');
   if (ui) ui.refrescar();
 }
 // Cuenta atrás hasta el cambio de tramo (23:00 hora de Madrid). Solo en el tramo diario.
@@ -434,7 +438,13 @@ function resetCoche() {
   camPos.set(0, 0, 0); camInit = false;
 }
 // reto del día: el coche cambia de tamaño poco a poco durante la cuenta atrás (solo visual; la física ya usa el tamaño final)
-function retoDelDia() { const r = circuito.regla; if (r && r.id !== 'pura') { const x = reglaTxt(r); avisar(t('today_challenge') + ': ' + x.nombre, 3200); } }
+// aviso grande al salir: de dónde sale el turbo hoy
+function explicarRegalos() {
+  let el = $('como-regalos');
+  if (!el) { el = document.createElement('div'); el.id = 'como-regalos'; el.className = 'it'; el.style.cssText = 'position:fixed;left:50%;top:13%;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;font-size:clamp(20px,3.6vw,38px);line-height:1.15;color:#fff;background:linear-gradient(90deg,#d4141c,#14803a);padding:.35em .9em;border-radius:12px;box-shadow:0 8px 30px #000a;pointer-events:none;z-index:4;white-space:pre-line;transition:opacity .4s'; document.body.appendChild(el); }
+  el.textContent = t('gift_how'); el.style.opacity = 1; clearTimeout(el.h); el.h = setTimeout(() => { el.style.opacity = 0; }, 7000);
+}
+function retoDelDia() { const r = circuito.regla; if (r.regalos) { explicarRegalos(); return; } if (r && r.id !== 'pura') { const x = reglaTxt(r); avisar(t('today_challenge') + ': ' + x.nombre, 3200); } }
 function escalaVisual() {
   const e = circuito.regla.escala; if (!modelo || e === 1) return;
   const p = estado === 'menu' ? 0 : estado === 'cuenta' ? Math.max(0, Math.min(1, (3.99 - cuenta) / 3.6)) : 1, k = p * p * (3 - 2 * p);
@@ -539,9 +549,10 @@ function actualizarCamara(dt) {
   const esc = 0.55 + 0.45 * circuito.regla.escala;
   const rap = circuito.nieve ? Math.min(1, coche.kmh / 150) : 0;   // días sin nitro: cámara más baja y pegada, y más gran angular al correr
   const dist = (circuito.nieve ? 6.5 + rap * 0.6 : 7.6 + v * 2.2) * esc, alto = (circuito.nieve ? 2.4 - rap * 0.3 : 2.9 + v * 0.5) * esc;
+  const gorro = perfil.d.equipo.gorro !== 'ninguno' ? 1 : 0;   // con gorro la cámara sube para que no tape la carretera
   const dx = -Math.sin(camRumbo) * dist, dz = -Math.cos(camRumbo) * dist;
   const tx = coche.x + dx, tz = coche.z + dz;
-  let ty = coche.y + alto * (M2 ? 1.35 : 1); const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
+  let ty = coche.y + (alto + gorro * 1.3) * (M2 ? 1.35 : 1); const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
   if (!camInit) { camPos.set(tx, ty, tz); camInit = true; }
   else { camPos.x += (tx - camPos.x) * Math.min(1, dt * 14); camPos.z += (tz - camPos.z) * Math.min(1, dt * 14); camPos.y += (ty - camPos.y) * Math.min(1, dt * 8); }
   camera.position.copy(camPos);
@@ -684,6 +695,7 @@ function frame(ahora) {
     for (const h of modelo.haces) h.visible = estado !== 'menu';
     modelo.animar(t, (estado !== 'menu' && coche.turbo > 0) || demoLlama(), dt);
     $('boostfx').classList.toggle('on', coche.turbo > 0); dibujarMapa(); }
+  if (mundo.animarRegalos) mundo.animarRegalos(performance.now() / 1000, coche.cogidos);
   if (fxOn && NOCHE) { if (!composer) crearComposer(); if (NOCHE) bloom.strength = glow; composer.render(); } else renderer.render(scene, camera);
 
   // HUD
@@ -697,7 +709,8 @@ function frame(ahora) {
     const usando = coche.turbo > 0;
     tb.className = usando ? 'on' : (coche.nitro > 0.66 ? 'lv3' : coche.nitro > 0.33 ? 'lv2' : coche.nitro > 0.03 ? 'lv1' : '');
     const tactilOn = document.body.classList.contains('tactil');
-    $('tlabel').textContent = usando ? t('boosting') : (coche.nitro > 0.12 ? (tactilOn ? t('tap_boost') : t('tap_boost_kb')) : t('drift_charge'));
+    $('tlabel').textContent = usando ? t('boosting') : (coche.nitro > 0.12 ? (tactilOn ? t('tap_boost') : t('tap_boost_kb')) : (circuito.regla.regalos ? t('grab_gifts') : t('drift_charge')));
+    if (coche.nRegalos !== nRegalosVisto) { if (coche.nRegalos > nRegalosVisto) { sonido.pip('check'); avisar('🎁 +' + t('boost_gift'), 700); } nRegalosVisto = coche.nRegalos; }
     const bb = $('b-boost'); bb.classList.toggle('activo', usando); bb.classList.toggle('lista', !usando && coche.nitro > 0.03);
     $('tlabel').classList.toggle('listo', usando || coche.nitro > 0.12);
   }
@@ -739,6 +752,31 @@ function enviarPendientes() {
 }
 if (puntua && online.hayServidor()) { setTimeout(enviarPendientes, 3000); setTimeout(volcarIntentos, 3500); window.addEventListener('online', () => { enviarPendientes(); volcarIntentos(); }); }
 
+// evento de regalos: cada carrera terminada se guarda en una cola y se manda al servidor (que la comprueba y suma sus regalos)
+const COLA = 'regalos-cola';
+const leerCola = () => { try { return JSON.parse(localStorage.getItem(COLA) || '[]'); } catch (e) { return []; } };
+const guardarCola = (c) => { try { localStorage.setItem(COLA, JSON.stringify(c.slice(-40))); } catch (e) {} };
+let enviandoRegalos = false, reintentoRegalos = 0;
+async function enviarRegalos() {
+  if (enviandoRegalos || !online.hayServidor()) return; enviandoRegalos = true; clearTimeout(reintentoRegalos);
+  try {
+    for (;;) {
+      const p = leerCola()[0]; if (!p) break;
+      const r = await online.enviar(perfil, p.semilla, p);
+      if ((!r.ok && !r.motivo) || (r.ok && r.regalos && r.regalos.pronto)) { reintentoRegalos = setTimeout(enviarRegalos, 21000); break; }   // sin red o demasiado seguidas: luego
+      guardarCola(leerCola().slice(1));
+    }
+  } finally { enviandoRegalos = false; }
+}
+function contarRegalos(paq) {
+  const antes = perfil.d.regalosNav || 0, total = antes + coche.nRegalos; perfil.d.regalosNav = total;
+  const premios = [[1, 'pintura:baston', t('gf_p1')], [100, 'luces:navidad', t('gf_p2')]];
+  for (const [min, clave, txt] of premios) if (total >= min && !perfil.d.poseidos[clave]) { perfil.d.poseidos[clave] = true; setTimeout(() => ui.toast('🎁 ' + t('gf_won') + ' ' + txt.split(': ')[1], 5000), 1500); }
+  perfil.guardar();
+  if (paq && coche.nRegalos > 0) { guardarCola(leerCola().concat(paq)); enviarRegalos(); }
+}
+if (puntua && circuito.regalos) { setTimeout(enviarRegalos, 6000); window.addEventListener('online', enviarRegalos); }
+
 function terminar() {
   estado = 'fin'; sonido.pip('meta'); tFin = coche.tiempo;
   const primeraVezMapa = !mejor;   // nunca había terminado este mapa en este navegador
@@ -761,6 +799,7 @@ function terminar() {
     try { let previo = null; try { previo = JSON.parse(localStorage.getItem('paq-' + semilla) || 'null'); } catch (e) {} if (!previo || tFin < previo.tiempo) { localStorage.setItem('paq-' + semilla, JSON.stringify(paq)); localStorage.removeItem('paqok2-' + semilla); } } catch (e) {}   // se guarda para reenviarla si falla la conexión
     enviarPendientes().then((r) => ui.textoRank(!r ? t('rk_same') : r.ok ? t('rk_sent') + ' · ' + t('rk_rank') + ' ' + r.rango + ' / ' + r.total : t('rk_invalid') + (r && r.motivo ? ' (' + r.motivo + ')' : r && r.error ? ' (' + r.error + ')' : '')));
   }
+  if (circuito.regalos && puntua && !BOT) contarRegalos(online.hayServidor() ? empaquetar(semilla, grab, tFin) : null);
   { const yo = cargarFantasmas(semilla).find((x) => x.id === 'yo'); if (!BOT && (!yo || tFin < yo.tiempo)) { const c = codificarTray(trayecto.pts); ponerFantasma(semilla, { id: 'yo', nombre: perfil.d.nombre || 'Tú', tiempo: tFin, p0: c.p0, q: c.q, n: c.n }); } }
   ui.mostrarFin({ tiempo: tFin, recomp: rec, rankTxt });
   setTimeout(sincronizarVictorias, 4000);

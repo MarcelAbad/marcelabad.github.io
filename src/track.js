@@ -64,7 +64,9 @@ export function finDelDia(d = new Date()) {
   return hi;
 }
 
+const DENSO_DESDE = 20261224;   // primer día con el bosque cerrado contra los atajos campo a través
 export function crearCircuito(semilla, largo = 1600, estilo = {}) {
+  estilo = { ...estilo, dia: semilla };   // el día real: al reintentar, generar() recibe otro número
   for (let intento = 0; intento < (estilo.baseLargo ? 600 : 40); intento++) {
     const t = estilo.baseLargo ? generar(semilla, largo, { ...estilo, cola: intento }) : generar(semilla + intento * 7919, largo, estilo);
     if (t) { t.semilla = semilla; t.intentos = intento; return t; }
@@ -440,6 +442,25 @@ function generar(semilla, largo, estilo) {
   const FM = pts[Math.min(pts.length - 1, Math.round(t.largo / paso) + 1)];
   { const rp = []; for (const r of ramas) for (let q = 0; q < r.pts.length; q += 2) rp.push(r.pts[q]); t.enRama = (x, z, r = 16) => { for (const q of rp) { const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz < r * r) return true; } return false; }; }
   t.enMeta = (x, z, margen = 0) => { const dx = x - FM.x, dz = z - FM.z, a = dx * Math.sin(FM.rumbo) + dz * Math.cos(FM.rumbo), l = dx * Math.cos(FM.rumbo) - dz * Math.sin(FM.rumbo); return a > -28 - margen && a < 30 + margen && Math.abs(l) < 34 + margen; };
+  // desde Nochebuena de 2026: segundo repaso con más árboles y rocas. Junto a la carretera hay más, y entre dos tramos (donde se podía
+  // recortar campo a través) queda un bosque casi cerrado. Los días anteriores no cambian: sus tiempos y fantasmas siguen valiendo.
+  if (estilo.dia >= DENSO_DESDE) {
+    const r3 = mulberry32(semilla * 131 + 17), CEL = 6, HD = 8, hay = new Map(), k = (x, z) => Math.floor(x / HD) * 73856093 ^ Math.floor(z / HD) * 19349663;
+    const apunta = (o) => { const kk = k(o.x, o.z); let l = hay.get(kk); if (!l) hay.set(kk, l = []); l.push(o); };
+    const libre = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of hay.get(k(x + a * HD, z + b * HD)) || []) if ((o.x - x) ** 2 + (o.z - z) ** 2 < 17) return false; return true; };
+    arboles.forEach(apunta); rocas.forEach(apunta);
+    const guia = pts.filter((p, i) => i % 3 === 0);
+    for (let wz = minZ; wz < maxZ; wz += CEL) for (let wx = minX; wx < maxX; wx += CEL) {
+      const px = wx + r3() * CEL, pz = wz + r3() * CEL, azar = r3(), clase = r3(), tam = r3(), giro = r3();
+      const c = t.cercano(px, pz);
+      if (c.d < Math.max(ANCHO, c.p.w || 0) + 5 || c.d > 70) continue;
+      let d2 = 1e9; for (const q of guia) if (Math.abs(q.s - c.p.s) > 90) { const d = (q.x - px) ** 2 + (q.z - pz) ** 2; if (d < d2) d2 = d; }
+      const pasillo = d2 < 60 * 60;   // hueco entre dos partes del circuito
+      if (azar > (pasillo ? 0.8 : c.d < 40 ? 0.3 : 0.1) || t.enRama(px, pz, 13) || !libre(px, pz)) continue;
+      const o = clase < (pasillo ? 0.3 : 0.15) ? { x: px, z: pz, y: t.alturaTerreno(px, pz), e: 1.1 + tam * 1.7, r: giro * 6.28 } : { x: px, z: pz, y: t.alturaTerreno(px, pz), e: 0.8 + tam * 1.1, r: giro };
+      (clase < (pasillo ? 0.3 : 0.15) ? rocas : arboles).push(o); apunta(o);
+    }
+  }
   { const fuera = (o) => !t.enMeta(o.x, o.z) && !(estilo.puerto && t.enRama(o.x, o.z, 18)); const A = arboles.filter(fuera), R = rocas.filter(fuera), B = banderas.filter(fuera); arboles.length = 0; arboles.push(...A); rocas.length = 0; rocas.push(...R); banderas.length = 0; banderas.push(...B); }
   t.arboles = arboles; t.rocas = rocas; t.banderas = banderas;
 

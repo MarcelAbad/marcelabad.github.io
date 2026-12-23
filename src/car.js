@@ -14,7 +14,7 @@ export function nuevoCoche(circuito) {
   return {
     x: p.x, z: p.z, y: p.y, rumbo: p.rumbo, vx: 0, vz: 0, omega: 0, volante: 0,
     pista: 1, s: 0, lat: 0, cp: 0, fuera: false, derrape: 0, cabeceo: 0, alabeo: 0, soltura: 0, manoPrev: false,
-    kmh: 0, vy: 0, aire: false, tAire: 0, aterrizaje: 0, gPrev: null, golpe: 0, vf: 0, vl: 0, tiempo: 0, bloqueado: true, nitro: 0, turbo: 0, derrapando: false, radio: RAD_COCHE * (circuito.regla?.escala ?? 1)
+    kmh: 0, vy: 0, aire: false, tAire: 0, aterrizaje: 0, gPrev: null, golpe: 0, vf: 0, vl: 0, tiempo: 0, bloqueado: true, cogidos: {}, nRegalos: 0, nitro: 0, turbo: 0, derrapando: false, radio: RAD_COCHE * (circuito.regla?.escala ?? 1)
   };
 }
 
@@ -94,10 +94,12 @@ export function pasoCoche(c, e, circuito, dt = DT) {
   c.derrape = Math.abs(vl);
   // derrapar llena la barra de nitro; se gasta cuando tú quieras con el botón BOOST
   const derrapa = c.derrape > TUNE.minDerrape && vf > 11 && !fueraCarretera && !c.aire;
-  if (derrapa) c.nitro = Math.min(1, c.nitro + dt * TUNE.carga * (R.carga || 1) * 0.45 * Math.min(1.4, c.derrape / 5));
+  if (derrapa && !R.regalos) c.nitro = Math.min(1, c.nitro + dt * TUNE.carga * (R.carga || 1) * 0.45 * Math.min(1.4, c.derrape / 5));
   if (R.sinNitro) c.nitro = 0;   // NO BOOST: derrapar no carga nada
   if (boosting) { if (!R.turboInf) c.nitro = Math.max(0, c.nitro - dt / TUNE.nitroDur); c.turbo = 0.2; }
   c.derrapando = derrapa;
+  // regalos: al tocar uno se llena parte del turbo (cada uno solo una vez por carrera)
+  if (circuito.regalos) { const alc = 1.6 + c.radio; for (let i = 0; i < circuito.regalos.length; i++) { const g = circuito.regalos[i]; if (c.cogidos[i]) continue; const dx = c.x - g.x, dz = c.z - g.z; if (dx * dx + dz * dz < alc * alc) { c.cogidos[i] = true; c.nRegalos++; c.nitro = Math.min(1, c.nitro + 0.4); } } }
   if (c.turbo > 0 && !boosting) c.turbo = Math.max(0, c.turbo - dt);
 
   if (circuito.bajada && !c.aire) { const pn = circuito.todos[info.i + 1], p0 = info.p; if (pn && pn.rama === p0.rama) { const a = -((pn.y - p0.y) / p0.ds) * 14; c.vx += Math.sin(p0.rumbo) * a * dt; c.vz += Math.cos(p0.rumbo) * a * dt; } }   // puerto: la pendiente empuja cuesta abajo

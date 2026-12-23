@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANCHO, CELDA, mulberry32 } from './track.js';
+import { decorarNavidad, crearRegalos, volarTrineos } from './navidad.js';
 
 const col = (h) => new THREE.Color(h);
 // colores de neón de cada regla del día
 const ACENTOS = {
+  regalos: { a: 0xff3b3b, b: 0x3dff7a },
   pura: { a: 0x19e6ff, b: 0xff2bd6 }, hielo: { a: 0x8fe8ff, b: 0xffffff }, nitro: { a: 0xff7a1a, b: 0xff2a55 },
   pequeno: { a: 0x3dff9a, b: 0x19e6ff }, derrape: { a: 0xff7a1a, b: 0xffe23a }, turbo: { a: 0x19e6ff, b: 0xff3df0 }, noche: { a: 0x6a7dff, b: 0xb04dff }, sinfreno: { a: 0xff2a2a, b: 0xffb300 }, gigante: { a: 0xb04dff, b: 0xffd21a }
 };
@@ -620,8 +622,11 @@ export function construirMundo(circuito, renderer) {
       o.material = t;
     });
   }
+  if (circuito.navidad) decorarNavidad(scene, circuito);
   const trozos = trocear(scene);
-  return { scene, sol, dirSol, pal, cielo, AC, NOCHE, NEON, EST, trozos };
+  const cajas = circuito.regalos ? crearRegalos(scene, circuito) : null, trineos = circuito.navidad ? volarTrineos(scene, circuito) : null;
+  const animarRegalos = cajas || trineos ? (t, cogidos) => { if (cajas) cajas(t, cogidos); if (trineos) trineos(t); } : null;   // después de trocear: se muestran y ocultan uno a uno
+  return { scene, sol, dirSol, pal, cielo, AC, NOCHE, NEON, EST, trozos, animarRegalos };
 }
 
 function pintar(geo, hex) {

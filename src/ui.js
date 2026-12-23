@@ -22,7 +22,7 @@ const GLIFO = { brillante: '✦', mate: '▬', metalico: '◈', doble: '▌▐',
 
 const avatarDe = (a, def = '🏎️') => POR_ID[clave('avatar', a)]?.valor || (a && String(a).length <= 4 ? esc(a) : def);
 
-const fondoMuestra = (x) => x.estilo === 'arcoiris' ? 'conic-gradient(#ff3b3b,#ffd23f,#3bff8a,#35d0ff,#a855ff,#ff4fd8,#ff3b3b)' : hex(x.valor);
+const fondoMuestra = (x) => x.id === 'baston' ? 'repeating-linear-gradient(135deg,#d4141c 0 7px,#fff 7px 14px)' : x.estilo === 'arcoiris' ? 'conic-gradient(#ff3b3b,#ffd23f,#3bff8a,#35d0ff,#a855ff,#ff4fd8,#ff3b3b)' : hex(x.valor);
 export function crearUI(ctx) {
   const { perfil, semilla } = ctx;
   let amigosDatos = ctx.demoAmigos || {}, tab = 'carrera', cat = 'pintura', sel = null, confirmando = null, rankDatos = ctx.demoRanking ? ctx.demoRanking.hoy : null, histDatos = ctx.demoRanking ? ctx.demoRanking.hist : null, rkVista = 'hoy', rankCargando = false, backupTxt = '', ui = {};
@@ -56,6 +56,8 @@ export function crearUI(ctx) {
   const muestra = (x, vista) => {
     if (vista === 'color') return `<i class="sw" style="background:${fondoMuestra(x)}"></i>`;
     if (vista === 'emoji') return `<span class="em">${x.valor}</span>`;
+    if (x.valor === 'papanoel') return '<span class="em">🎅</span>';
+    if (x.valor === 'navidad') return '<span class="em">🎄</span>';
     return `<span class="gl">${GLIFO[x.valor] || '•'}</span>`;
   };
   function toast(msg, ms = 2400) {
@@ -132,6 +134,20 @@ export function crearUI(ctx) {
     if (ctx.demo || !online.hayServidor() || histDatos) return;
     histDatos = await online.historico(50); if (tab === 'ranking') pintar();
   }
+  // evento de regalos: el botón está el día del evento y el siguiente (para ver cómo quedó)
+  const EVENTO = 20261224, hayEvento = () => semilla === EVENTO || semilla === EVENTO + 1;
+  let regDatos = null;
+  async function cargarRegalos() { regDatos = null; if (tab === 'ranking') pintar(); regDatos = await online.regalos(EVENTO, perfil.d.id); if (tab === 'ranking') pintar(); }
+  function pintarRegalos() {
+    const mios = perfil.d.regalosNav || 0;
+    const premios = `<p class="hint">${t('gf_hint')}<br>🍬 ${t('gf_p1')} ${mios >= 1 ? '✓' : ''}<br>🎄 ${t('gf_p2')} (${Math.min(mios, 100)}/100)</p>`;
+    if (!regDatos) return premios + `<p class="hint">${t('rk_loading')}</p>`;
+    if (!regDatos.ok) return premios + `<p class="hint">${t('rk_error')}</p>`;
+    const fila = (f, yo) => `<div class="fila rk ${yo ? 'yo' : ''} ${f.rango <= 3 ? 'p' + f.rango : ''}"><button class="rk-ver" ${yo ? '' : `data-jugador="${f.id}"`}><span class="pos">${MEDALLA[f.rango - 1] || f.rango}</span><span class="av">${f.avatar ? avatarDe(f.avatar) : ''}</span><span class="nm">${bandera(f.pais)}<i>${esc(f.nombre)}</i></span><b>🎁 ${f.total}</b></button><span class="gh-vacio"></span></div>`;
+    const filas = regDatos.top.map((f) => fila(f, f.id === perfil.d.id)).join('');
+    const yo = regDatos.yo && !regDatos.top.some((f) => f.id === perfil.d.id) ? fila({ ...regDatos.yo, nombre: t('rk_you') }, true) : '';
+    return premios + `<p class="hint">${regDatos.jugadores} ${t('players')} · 🎁 ${regDatos.regalos}</p><div class="lista">${filas || '<p class="hint">—</p>'}${yo}</div>`;
+  }
   async function cargarRanking() {
     if (ctx.demo) return;
     if (!online.hayServidor() || rankCargando) return;
@@ -148,7 +164,8 @@ export function crearUI(ctx) {
     return `<p class="hint">${t('rk_hist_hint')}</p><div class="lista">${filas || '<p class="hint">—</p>'}</div>`;
   }
   function pintarRanking() {
-    const sub = `<div class="cats"><button data-rk="hoy" class="${rkVista === 'hoy' ? 'on' : ''}">${t('rk_daily')}</button><button data-rk="hist" class="${rkVista === 'hist' ? 'on' : ''}">${t('rk_hist')}</button></div>`;
+    const sub = `<div class="cats"><button data-rk="hoy" class="${rkVista === 'hoy' ? 'on' : ''}">${t('rk_daily')}</button><button data-rk="hist" class="${rkVista === 'hist' ? 'on' : ''}">${t('rk_hist')}</button>${hayEvento() ? `<button data-rk="regalos" class="${rkVista === 'regalos' ? 'on' : ''}">🎁 ${t('rk_gifts')}</button>` : ''}</div>`;
+    if (rkVista === 'regalos' && hayEvento()) { $('pantalla').innerHTML = `<h2 class="it">${t('gf_title')}</h2>${sub}${pintarRegalos()}`; return; }
     if (rkVista === 'hist') { $('pantalla').innerHTML = `<h2 class="it">${t('rk_hist_title')}</h2>${sub}${pintarHistorico()}`; return; }
     let cuerpo;
     if (!ctx.demo && !online.hayServidor()) {
@@ -380,7 +397,7 @@ export function crearUI(ctx) {
     if (b.dataset.mapaVer) { mapaSel = Number(b.dataset.mapaVer); pintar(); $('pantalla').scrollTop = 0; return; }
     if (b.dataset.mapaAtras) { mapaSel = null; pintar(); return; }
     if (b.dataset.mapa !== undefined) { const s = Number(b.dataset.mapa); const q = new URLSearchParams(location.search); q.delete('seed'); q.delete('mapa'); if (s) q.set('mapa', s); const qs = q.toString(); location.href = location.pathname + (qs ? '?' + qs : ''); return; }
-    if (b.dataset.rk) { rkVista = b.dataset.rk; if (rkVista === 'hist') cargarHistorico(); pintar(); return; }
+    if (b.dataset.rk) { rkVista = b.dataset.rk; if (rkVista === 'hist') cargarHistorico(); if (rkVista === 'regalos') cargarRegalos(); pintar(); return; }
     if (b.dataset.cat) { cat = b.dataset.cat; sel = null; confirmando = null; ctx.reconstruir(); pintar(); return; }
     if (b.dataset.idioma) { perfil.ponerIdioma(b.dataset.idioma); ponerIdioma(b.dataset.idioma); ctx.idiomaCambiado(); return; }
     if (b.dataset.garaje) {

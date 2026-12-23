@@ -80,3 +80,9 @@ export async function amistades(perfil) {
   if (!hayServidor()) return { ok: false, offline: true };
   try { return await pedir('/amistades', { method: 'POST', body: JSON.stringify(ident(perfil)) }); } catch (e) { return { ok: false }; }
 }
+
+// recuento de regalos del evento
+export async function regalos(semilla, id = '') {
+  if (!hayServidor()) return { ok: false, offline: true };
+  try { return await pedir('/regalos?semilla=' + semilla + '&n=50' + (id ? '&id=' + id : ''), { method: 'GET' }); } catch (e) { return { ok: false, error: String(e.message || e) }; }
+}

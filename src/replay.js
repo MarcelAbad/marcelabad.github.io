@@ -63,7 +63,7 @@ export function simularPartida(semilla, rachas, rec = []) {
       while (rec[ri] === paso) { recuperarCoche(coche, circuito); ri++; }
       pasoCoche(coche, e, circuito);
       paso++;
-      if (cruzaMeta(coche, circuito)) return { ok: true, tiempo: coche.tiempo, pasos: paso };
+      if (cruzaMeta(coche, circuito)) return { ok: true, tiempo: coche.tiempo, pasos: paso, regalos: circuito.regalos ? coche.nRegalos : null, huella: [paso, coche.x.toFixed(4), coche.z.toFixed(4), coche.tiempo.toFixed(4)].join(':') };
       if (paso > MAX_PASOS) return { ok: false, motivo: 'demasiado largo' };
     }
   }
@@ -82,6 +82,6 @@ export function verificarPaquete(p, { toleranciaTiempo = 0.003 } = {}) {
     const r = simularPartida(p.semilla, decodificar(p.datos), p.rec);
     if (!r.ok) return r;
     if (Math.abs(r.tiempo - p.tiempo) > toleranciaTiempo) return { ok: false, motivo: 'el tiempo no coincide (' + r.tiempo.toFixed(3) + ' frente a ' + Number(p.tiempo).toFixed(3) + ')' };
-    return { ok: true, tiempo: r.tiempo, pasos: r.pasos };
+    return { ok: true, tiempo: r.tiempo, pasos: r.pasos, regalos: r.regalos, huella: r.huella };
   } catch (e) { return { ok: false, motivo: String(e.message || e) }; }
 }

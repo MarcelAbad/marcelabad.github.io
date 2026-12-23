@@ -1,12 +1,12 @@
 // Configuración compartida por el juego (navegador) y el servidor (verificación de partidas).
-import { crearCircuito } from './track.js';
+import { crearCircuito, mulberry32, ANCHO } from './track.js';
 import { reglaDelDia } from './reglas.js';
 
 export const NOMBRE_JUEGO = 'SIDEWAYS';          // nombre provisional (Marcel debe mirar dominio y cuentas)
 export const LARGO_DEF = 950;
 const LARGO_EXTRA = { 20261221: { largo: 1150, base: 700, rectaCola: 150, saltoDesde: 720 } };   // día -> mapa alargado: primeros 'base' m iguales, recta larga (para un salto) y cola nueva
 const PUERTOS = { 20261222: { largo: 1000, estilo: { salida: 160, rmin: 12, rr: 20, recta0: 8, rectar: 20, sep: 24, horquillas: 0, rectaLarga: 0, saltos: 0, puerto: true, bajada: 0.1, barreras: true, atajos: 1, ancho: [[110, 230, 3], [520, 650, 4], [800, 900, 3]], zona: 'Swiss Alps', nombre: 'Switchback Pass' } } };
-const ASPECTO = { 20261223: { estilo: 'atardecer', nieve: true } };   // aspecto fijo de un día (no cambia el trazado)
+const ASPECTO = { 20261223: { estilo: 'atardecer', nieve: true }, 20261224: { nieve: true, navidad: true } };   // aspecto fijo de un día (no cambia el trazado)
 // URL del servidor de ranking (Cloudflare Worker, ver servidor/LEEME.md). Vacío = modo sin conexión.
 export const API_URL = 'https://mofhfnvxfxqqvbkhlnez.supabase.co/functions/v1/ranking';
 export const URL_JUEGO = 'https://sideways-drift.pages.dev';                      // URL pública del juego, para el texto de "compartir"
@@ -31,5 +31,20 @@ export function crearCircuitoDelDia(semilla, largo = LARGO_DEF, reglaForzada = n
     for (let d = 0; d <= 260 && mejor === null; d += 4) for (const v of [ideal + d, ideal - d]) if (mejor === null && libre(v) && v - previo > 110) mejor = v;
     if (mejor !== null) circuito.checks.push(mejor);
   }
+  if (circuito.regla.regalos) circuito.regalos = ponerRegalos(circuito);
   return circuito;
+}
+
+// Regalos del día de Nochebuena: mismos sitios para todos (salen de la semilla). Unos en la trazada, otros al borde y otros por fuera de la curva.
+function ponerRegalos(c) {
+  const azar = mulberry32(c.semilla * 31 + 7), lista = [], P = c.pts;
+  for (let s = 45, n = 0; s < c.largo - 50; s += 40 + azar() * 16, n++) {
+    const i = P.findIndex((p) => p.s >= s); if (i < 6 || i > P.length - 7) continue;
+    const p = P[i], w = p.w || ANCHO;
+    let dr = P[i + 6].rumbo - P[i - 6].rumbo; while (dr > Math.PI) dr -= 2 * Math.PI; while (dr < -Math.PI) dr += 2 * Math.PI;
+    const tipo = n % 3, lado = Math.abs(dr) > 0.12 ? -Math.sign(dr) : (azar() < 0.5 ? -1 : 1);
+    const lat = tipo === 0 ? (azar() - 0.5) * 2 : tipo === 1 ? lado * (w - 1) : lado * (w + 1.2);
+    lista.push({ x: p.x + Math.cos(p.rumbo) * lat, y: p.y, z: p.z - Math.sin(p.rumbo) * lat, s: p.s, lat });
+  }
+  return lista;
 }

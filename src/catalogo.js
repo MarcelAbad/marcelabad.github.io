@@ -19,6 +19,8 @@ export const CATEGORIAS = [
   { id: 'aleron',       n: N('Alerón', 'Spoiler'),           vista: 'texto' },
   { id: 'humo',         n: N('Humo de derrape', 'Drift smoke'), vista: 'color' },
   { id: 'llama',        n: N('Llama del boost', 'Boost flame'), vista: 'color' },
+  { id: 'gorro',        n: N('Gorro', 'Hat'),                 vista: 'texto' },
+  { id: 'luces',        n: N('Luces', 'Lights'),             vista: 'texto' },
   { id: 'avatar',       n: N('Avatar', 'Avatar'),            vista: 'emoji' }
 ];
 
@@ -35,6 +37,7 @@ export const OBJETOS = [
   o('pintura', 'taxi', 'Amarillo taxi', 'Taxi yellow', 150, 1, 0xffc21a),
   o('pintura', 'violeta', 'Violeta', 'Violet', 250, 2, 0x7a3fe0), o('pintura', 'rosa', 'Rosa fucsia', 'Hot pink', 250, 2, 0xff4fa0),
   o('pintura', 'turquesa', 'Turquesa', 'Teal', 250, 2, 0x14b8a6), o('pintura', 'bosque', 'Verde bosque', 'Forest green', 250, 2, 0x2f6b3a),
+  ex('pintura', 'baston', 'Bastón de caramelo', 'Candy cane', 0xfff1f1, 'Coge 1 regalo y termina la carrera', 'Grab 1 present and finish the race', (p) => !!(p.poseidos && p.poseidos['pintura:baston']), (p) => [Math.min(p.regalosNav || 0, 1), 1]),
   ex('pintura', 'oro', 'Oro de campeón', 'Champion gold', 0xf0b41c, 'Gana un día: sé el 1º del ranking', 'Win a day: finish #1 in the ranking', (p) => (p.stats.victorias || 0) >= 1 || !!(p.poseidos && p.poseidos['pintura:oro']), (p) => [Math.min(1, p.stats.victorias || 0), 1]), o('pintura', 'plata', 'Plata cromada', 'Chrome silver', 400, 4, 0xb9c0cc),
   o('pintura', 'cobre', 'Cobre', 'Copper', 400, 4, 0xb8683a), o('pintura', 'burdeos', 'Burdeos', 'Bordeaux', 400, 4, 0x7a1230),
   // acabado
@@ -64,6 +67,11 @@ export const OBJETOS = [
   o('humo', 'blanco', 'Blanco', 'White', 0, 1, 0xe9e9e4), o('humo', 'gris', 'Gris', 'Grey', 0, 1, 0x9a9aa0),
   o('humo', 'rojo', 'Rojo', 'Red', 150, 1, 0xff4a3a), o('humo', 'azul', 'Azul', 'Blue', 150, 1, 0x4fa8ff), o('humo', 'rosa', 'Rosa', 'Pink', 150, 2, 0xff7ac8),
   o('humo', 'verde', 'Verde', 'Green', 150, 2, 0x5dff9a), o('humo', 'morado', 'Morado', 'Purple', 200, 3, 0xa86bff), o('humo', 'dorado', 'Dorado', 'Golden', 300, 5, 0xffd24a),
+  // gorro sobre el techo; el de Papá Noel solo se consigue terminando una carrera el 24-12-2026
+  o('gorro', 'ninguno', 'Sin gorro', 'No hat', 0, 1, 'ninguno'),
+  o('luces', 'ninguna', 'Sin luces', 'No lights', 0, 1, 'ninguna'),
+  ex('luces', 'navidad', 'Luces de Navidad', 'Christmas lights', 'navidad', 'Junta 100 regalos el 24 de diciembre', 'Grab 100 presents on December 24', (p) => !!(p.poseidos && p.poseidos['luces:navidad']), (p) => [p.regalosNav || 0, 100]),
+  ex('gorro', 'papanoel', 'Gorro de Papá Noel', 'Santa hat', 'papanoel', 'Juega el 24 de diciembre', 'Play on December 24', (p) => !!(p.poseidos && p.poseidos['gorro:papanoel']), (p) => [p.poseidos && p.poseidos['gorro:papanoel'] ? 1 : 0, 1]),
   // llama del boost
   o('llama', 'naranja', 'Naranja', 'Orange', 0, 1, 0xffaa28), o('llama', 'azul', 'Azul', 'Blue', 200, 2, 0x3aa0ff), o('llama', 'verde', 'Verde', 'Green', 200, 2, 0x5dff9a),
   o('llama', 'morada', 'Morada', 'Purple', 300, 4, 0xb44dff), o('llama', 'rosa', 'Rosa', 'Pink', 300, 4, 0xff5ac8), o('llama', 'blanca', 'Blanca', 'White', 400, 6, 0xffffff),
@@ -81,7 +89,7 @@ export const clave = (cat, id) => cat + ':' + id;
 export const delCat = (cat) => OBJETOS.filter(x => x.cat === cat);
 
 // equipo inicial: todo lo gratis y, en cada categoría, la primera opción
-export const EQUIPO_DEF = { coche: 'rally', pintura: 'blanco', acabado: 'brillante', estiloFranja: 'doble', franja: 'f-negro', llantas: 'oro', rines: 'clasica', aleron: 'clasico', humo: 'blanco', llama: 'naranja', avatar: 'coche' };
+export const EQUIPO_DEF = { coche: 'rally', pintura: 'blanco', acabado: 'brillante', estiloFranja: 'doble', franja: 'f-negro', llantas: 'oro', rines: 'clasica', aleron: 'clasico', humo: 'blanco', llama: 'naranja', gorro: 'ninguno', luces: 'ninguna', avatar: 'coche' };
 
 // oferta del día: un objeto de pago con 30 % de descuento, igual para todos (según la semilla del día)
 export function ofertaDelDia(semilla) {

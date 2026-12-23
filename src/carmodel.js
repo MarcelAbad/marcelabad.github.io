@@ -435,12 +435,69 @@ const encima = (S, ancho, zC, largo, sobre, xC = 0) => (u, v) => { const x = xC 
 
 const conTextura = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
-export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12', neon = null, acabado = 'brillante', estiloFranja = 'doble', llantas = 0xb98a3a, aleron = 'clasico', llama = 0xffaa28, llamaEstilo = null, modelo = 'rally', ligero = false, rines = 'clasica' } = {}) {
+// luces de Navidad: una tira de bombillas por cada costado y otra por encima, que parpadean por colores
+function ponerLuces(cuerpo, yLado) {
+  cuerpo.updateMatrixWorld(true);
+  const rayo = new THREE.Raycaster(), mallas = []; cuerpo.traverse((o) => { if (o.isMesh) mallas.push(o); });
+  const toca = (de, dir) => { rayo.set(cuerpo.localToWorld(de), dir); const h = rayo.intersectObjects(mallas, false)[0]; return h ? cuerpo.worldToLocal(h.point.clone()) : null; };
+  const sitios = [];
+  for (let z = -1.95; z <= 1.95; z += 0.27) {
+    for (const lado of [1, -1]) { const y = yLado + Math.sin(z * 9) * 0.05, h = toca(new THREE.Vector3(lado * 6, y, z), new THREE.Vector3(-lado, 0, 0)); if (h && Math.abs(h.x) > 0.25) sitios.push([h.x + lado * 0.05, y, z]); }
+    const t = toca(new THREE.Vector3(0.03, 6, z), new THREE.Vector3(0, -1, 0)); if (t) sitios.push([0, t.y + 0.07, z]);
+  }
+  const bases = [0xff2a2a, 0x2bff5a, 0xffd21a, 0x2a9bff].map((c) => new THREE.Color(c)), mats = bases.map((c) => new THREE.MeshBasicMaterial({ color: c.clone() })), geo = new THREE.SphereGeometry(0.085, 10, 8);
+  sitios.forEach((p, i) => {
+    const m = new THREE.Mesh(geo, mats[i % 4]); m.position.set(...p); cuerpo.add(m);
+    if (i < 4) m.onBeforeRender = () => { const t = performance.now() / 220; mats.forEach((mat, k) => mat.color.copy(bases[k]).multiplyScalar(0.45 + 0.75 * Math.max(0, Math.sin(t + k * 1.6)))); };
+  });
+}
+// gorro de Papá Noel: se apoya en el punto más alto del centro del coche (techo, o casco en el F1 y el buggy)
+function ponerGorro(cuerpo) {
+  cuerpo.updateMatrixWorld(true);
+  const rayo = new THREE.Raycaster(), abajo = new THREE.Vector3(0, -1, 0); let alto = 0.9, z = -0.2;
+  const mallas = []; cuerpo.traverse((o) => { if (o.isMesh) mallas.push(o); });
+  for (const zz of [-0.5, -0.2, 0.1]) { rayo.set(cuerpo.localToWorld(new THREE.Vector3(0.12, 6, zz)), abajo); const h = rayo.intersectObjects(mallas, false)[0]; if (h) { const y = cuerpo.worldToLocal(h.point.clone()).y; if (y > alto) { alto = y; z = zz; } } }
+  const rojo = new THREE.MeshStandardMaterial({ color: 0xd8141c, roughness: 0.75, emissive: 0x5a0508 }), blanco = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, emissive: 0x555555 });
+  const g = new THREE.Group(), pon = (geo, mat, x, y, zz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, zz); m.castShadow = true; g.add(m); return m; };
+  pon(new THREE.TorusGeometry(0.46, 0.13, 10, 24), blanco, 0, 0.08, 0).rotation.x = Math.PI / 2;
+  pon(new THREE.CylinderGeometry(0.2, 0.45, 0.55, 20), rojo, 0, 0.38, 0);
+  pon(new THREE.ConeGeometry(0.2, 0.6, 16), rojo, 0.2, 0.83, 0).rotation.z = -0.75;
+  pon(new THREE.SphereGeometry(0.15, 14, 10), blanco, 0.43, 1.02, 0);
+  g.position.set(0, alto - 0.05, z); cuerpo.add(g);
+}
+
+// rayas rojas y blancas en diagonal sobre la pintura: se calculan con la posición de cada punto dentro del coche (aCarro), así siguen de una pieza a otra
+export const CARAMELO = 0xfff1f1;
+function rayar(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute vec3 aCarro;\nvarying vec3 vCarro;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCarro = aCarro;');
+    sh.fragmentShader = 'varying vec3 vCarro;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float raya = fract((vCarro.z + vCarro.y * 1.1 + vCarro.x * 0.55) / 0.62);
+  float borde = fwidth(raya) + 0.001;
+  float roja = smoothstep(0.0, borde, raya) * (1.0 - smoothstep(0.5, 0.5 + borde, raya));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.004, 0.012), roja);`);
+  };
+  mat.customProgramCacheKey = () => 'caramelo';
+}
+function situarRayas(cuerpo, ...pinturas) {
+  cuerpo.updateMatrixWorld(true);
+  const inv = cuerpo.matrixWorld.clone().invert(), v = new THREE.Vector3();
+  cuerpo.traverse((o) => {
+    if (!o.isMesh || !pinturas.includes(o.material)) return;
+    o.geometry = o.geometry.clone();
+    const p = o.geometry.attributes.position, a = new Float32Array(p.count * 3), m = inv.clone().multiply(o.matrixWorld);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); a.set([v.x, v.y, v.z], i * 3); }
+    o.geometry.setAttribute('aCarro', new THREE.BufferAttribute(a, 3));
+  });
+}
+export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12', neon = null, acabado = 'brillante', estiloFranja = 'doble', llantas = 0xb98a3a, aleron = 'clasico', llama = 0xffaa28, llamaEstilo = null, gorro = 'ninguno', luces = 'ninguna', modelo = 'rally', ligero = false, rines = 'clasica' } = {}) {
   const M = (VERSION.v2 && MODELOS2[modelo]) || MODELOS[modelo] || MODELOS.rally;
   const RUE = M.rueda, dN = M.dN ?? 0;
   const defRueda = (del) => { const r = del ? (RUE.rF ?? RUE.r) : (RUE.rT ?? RUE.r), w = del ? (RUE.wF ?? RUE.w) : (RUE.wT ?? RUE.w), z = del ? RUE.zF : RUE.zT; let x = del ? (RUE.xF ?? RUE.x) : (RUE.xT ?? RUE.x); if (x == null) x = anchoMax(M.cuerpo, z) - w / 2 + (M.rueda.sal ?? 0.05); return { r, w, z, x }; };
+  const caramelo = color === CARAMELO;   // skin bastón de caramelo: toda la chapa a rayas, sin pegatinas
+  if (caramelo) { color = 0xffffff; estiloFranja = 'ninguna'; }
   const oro = color === ORO_CAMPEON;   // el oro del ganador es un trofeo: su acabado no se puede cambiar
-  if (oro) { color = 0xf6cf6a; llantas = 0xf0c455; }
+  if (oro) { color = 0xf6cf6a; if (llantas === 0xb98a3a) llantas = 0xf0c455; }   // las llantas se pueden cambiar; con las de serie van en oro trofeo
   // el amarillo metalizado que se compra queda amarillo limón, para que no se pueda confundir con el oro
   else if (color === 0xffc21a && acabado === 'metalico') { color = 0xffe600; acabado = 'metalicoAmarillo'; }
   const AC = oro ? ACABADOS.trofeo : ACABADOS[acabado] || ACABADOS.brillante;
@@ -449,6 +506,7 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
     return new THREE.MeshPhysicalMaterial({ ...PROP, color: col, envMap: (oro && ENTORNO_ORO) || ENTORNO || null }); };
   const mPint = pintura(color);
   const mPintD = mPint.clone(); mPintD.side = THREE.DoubleSide;
+  if (caramelo) { rayar(mPint); rayar(mPintD); }
   const mCristal = new (ligero ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0x0d1822, metalness: 0.1, roughness: 0.04, transparent: true, opacity: 0.94, envMap: ENTORNO || null, envMapIntensity: 0.45 });
   const mNegro = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.55, metalness: 0.2 });
   const mCromo = new THREE.MeshStandardMaterial({ color: 0xdfe3ea, roughness: 0.12, metalness: 1, envMap: ENTORNO || null, envMapIntensity: 1.6 });
@@ -846,5 +904,8 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
     }
   }
 
+  if (caramelo) situarRayas(cuerpo, mPint, mPintD);
+  if (luces === 'navidad') ponerLuces(cuerpo, (yBajo + yAlto) / 2 + 0.08);
+  if (gorro === 'papanoel') ponerGorro(cuerpo);
   return { raiz, cuerpo, ruedas, llamas, haces, animar, modelo };
 }
