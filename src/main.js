@@ -48,7 +48,9 @@ const NIVELES = [
   () => { sol.castShadow = false; },                                                                         // 4: sin sombras
   () => { radioVis = 200; radioCerca = 0; radioDet = 0; prAct = PR_MIN; aplicarPR(); }   // 5: lo mínimo (el fantasma propio se queda: es un solo coche y es lo que más se echa en falta)
 ];
-// Móvil en vertical: se gira el juego 90° para verlo siempre en horizontal (iPhone no deja bloquear la orientación)
+// Móvil en vertical: primero sale el aviso de girar el teléfono; si se toca (rotación bloqueada), se gira el juego 90°
+// (iPhone no deja bloquear la orientación)
+const quiereGiro = () => document.body.classList.contains('tactil') && document.body.classList.contains('sin-girar') && window.innerHeight > window.innerWidth && !Q.has('norot');
 const girado = () => document.documentElement.classList.contains('rot');
 // sonda 100vw x 100vh: en el iPhone instalado, 100vh es la pantalla entera y innerHeight puede quedarse corto
 const sonda = document.createElement('div'); sonda.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;visibility:hidden;pointer-events:none'; document.body.appendChild(sonda);
@@ -58,7 +60,7 @@ const pantallaL = () => instalada() ? Math.max(screen.width, screen.height) : 0,
 function LW() { return girado() ? Math.max(sonda.offsetHeight, window.innerHeight, pantallaL()) : window.innerWidth; }
 function LH() { return girado() ? Math.max(sonda.offsetWidth, window.innerWidth, pantallaA()) : window.innerHeight; }
 function aplicarGiro() {
-  const h = document.documentElement, on = document.body.classList.contains('tactil') && window.innerHeight > window.innerWidth && !Q.has('norot');
+  const h = document.documentElement, on = quiereGiro();
   h.classList.toggle('rot', on);
   const b = document.body.style;
   if (on) { const W = LW(), H = LH(); b.width = W + 'px'; b.height = H + 'px'; b.transform = 'translateX(' + H + 'px) rotate(90deg)'; } else { b.width = b.height = b.transform = ''; }
@@ -134,7 +136,7 @@ addEventListener('pageshow', () => [0, 200, 800].forEach((ms) => setTimeout(ajus
 // iPhone (pantalla de inicio): al girar el móvil el tamaño tarda en actualizarse; se vuelve a medir hasta que coincida
 addEventListener('orientationchange', () => [60, 300, 800, 1600].forEach((ms) => setTimeout(ajustar, ms)));
 if (window.visualViewport) visualViewport.addEventListener('resize', ajustar);
-setInterval(() => { quietoScroll(); const s = renderer.getSize(new THREE.Vector2()); if (s.x !== LW() || s.y !== LH() || girado() !== (document.body.classList.contains('tactil') && window.innerHeight > window.innerWidth && !Q.has('norot'))) ajustar(); }, 600);
+setInterval(() => { quietoScroll(); const s = renderer.getSize(new THREE.Vector2()); if (s.x !== LW() || s.y !== LH() || girado() !== quiereGiro()) ajustar(); }, 600);
 
 // ---------- coche ----------
 let modelo = null;
@@ -555,7 +557,7 @@ function actualizarCamara(dt) {
   const dist = (circuito.nieve ? 6.5 + rap * 0.6 : 7.6 + v * 2.2) * esc, alto = (circuito.nieve ? 2.4 - rap * 0.3 : 2.9 + v * 0.5) * esc;
   const dx = -Math.sin(camRumbo) * (dist + CAMARA.atras), dz = -Math.cos(camRumbo) * (dist + CAMARA.atras);
   const tx = coche.x + dx, tz = coche.z + dz;
-  let ty = coche.y + (alto + CAMARA.arriba) * (M2 ? 1.35 : 1); const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
+  let ty = coche.y + (alto + CAMARA.arriba) * (M2 ? 0.9 : 1); const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
   if (!camInit) { camPos.set(tx, ty, tz); camInit = true; }
   else { camPos.x += (tx - camPos.x) * Math.min(1, dt * 14); camPos.z += (tz - camPos.z) * Math.min(1, dt * 14); camPos.y += (ty - camPos.y) * Math.min(1, dt * 8); }
   camera.position.copy(camPos);
@@ -565,7 +567,7 @@ function actualizarCamara(dt) {
   camMira.set(coche.x + Math.sin(camRumbo) * lejos, coche.y + 1.15, coche.z + Math.cos(camRumbo) * lejos);
   camera.lookAt(camMira);
   // en vertical hace falta más campo de visión vertical para ver igual de ancho
-  const base = camera.aspect < 1 ? 60 + (1 - camera.aspect) * 38 : 60;
+  const base = camera.aspect < 1 ? 60 + (1 - camera.aspect) * 38 : (M2 ? 46 : 60);   // en el móvil la pantalla es pequeña: menos gran angular
   const fov = base + (circuito.nieve ? rap * 30 : v * 14) + (coche.turbo > 0 ? 9 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
 }

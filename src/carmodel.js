@@ -463,7 +463,7 @@ function ponerGorro(cuerpo) {
   pon(new THREE.CylinderGeometry(0.2, 0.45, 0.55, 20), rojo, 0, 0.38, 0);
   pon(new THREE.ConeGeometry(0.2, 0.6, 16), rojo, 0.2, 0.83, 0).rotation.z = -0.75;
   pon(new THREE.SphereGeometry(0.15, 14, 10), blanco, 0.43, 1.02, 0);
-  g.position.set(0, alto - 0.05, z); cuerpo.add(g);
+  g.scale.setScalar(0.6); g.position.set(0, alto - 0.04, z); cuerpo.add(g);
 }
 
 // rayas rojas y blancas en diagonal sobre la pintura: se calculan con la posición de cada punto dentro del coche (aCarro), así siguen de una pieza a otra
