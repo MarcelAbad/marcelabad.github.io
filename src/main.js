@@ -14,6 +14,7 @@ import { POR_ID, clave } from './catalogo.js';
 import { t, idiomaActual, detectar, ponerIdioma, aplicar, regla as reglaTxt } from './i18n.js';
 import { crearUI, fmtTiempo, fechaDe } from './ui.js';
 import { crearCuenta, avisoPantallaCompleta, avisoNavegadorInterno } from './cuenta.js';
+import { Suspension } from './suspension.js';
 import { Grabador, entradaAMascara, mascaraAEntrada, recuperarCoche, empaquetar, tuneEsOficial } from './replay.js';
 import * as online from './online.js';
 import * as sonido from './sonido.js';
@@ -80,6 +81,9 @@ const circuito = crearCircuitoDelDia(semilla, LARGO, Q.get('rule'));
 circuito.dia = Q.has('day') || (circuito.puerto && !Q.get('estilo'));
 circuito.estilo = (circuito.dia || ((circuito.regla.id === 'noche' || circuito.navidad) && !Q.get('estilo'))) ? '' : (['atardecer', 'lluvia', 'comic'].includes(Q.get('estilo')) ? Q.get('estilo') : (Q.get('estilo') === 'neon' ? '' : 'atardecer'));
 // perfil del jugador (monedas, tienda, garaje) e idioma
+const suspension = new Suspension();
+// la misma cámara para todos los coches (ninguno ve más que otro), alta para que la pickup no tape la carretera
+const CAMARA = { arriba: 1.3, atras: 0.6 };
 const perfil = (DEMO || new URLSearchParams(location.search).has('todo')) ? Perfil.pruebaTodo() : new Perfil();
 const datosDemo = DEMO ? prepararDemo(perfil, semilla, circuito) : null;
 ponerIdioma(detectar(perfil.d.idioma));
@@ -434,7 +438,7 @@ function resetCoche() {
   cpIdx = 0; avisoPuerta = false; splits = []; $('cp').classList.remove('on');
   grab = new Grabador(); recuperarPend = false; atasco = 0; yaRodo = false; stDerrape = stBoost = stGolpes = stSaltos = 0; yaAire = false; hits = 0; ultHit = -9; $('hits').textContent = '💥 HITS 0';
   marcaN = 0; marcaIdx = 0; marcasMesh.count = 0; for (const k in ultRueda) delete ultRueda[k];   // cada carrera empieza sin marcas (si no se pone a 0 el índice, reaparecen las de la anterior)
-  Object.assign(coche, nuevoCoche(circuito)); trayecto = new GrabadoraTray(); tCarrera = 0; reiniciarFantasmas();
+  Object.assign(coche, nuevoCoche(circuito)); suspension.reiniciar(); trayecto = new GrabadoraTray(); tCarrera = 0; reiniciarFantasmas();
   camPos.set(0, 0, 0); camInit = false;
 }
 // reto del día: el coche cambia de tamaño poco a poco durante la cuenta atrás (solo visual; la física ya usa el tamaño final)
@@ -549,10 +553,9 @@ function actualizarCamara(dt) {
   const esc = 0.55 + 0.45 * circuito.regla.escala;
   const rap = circuito.nieve ? Math.min(1, coche.kmh / 150) : 0;   // días sin nitro: cámara más baja y pegada, y más gran angular al correr
   const dist = (circuito.nieve ? 6.5 + rap * 0.6 : 7.6 + v * 2.2) * esc, alto = (circuito.nieve ? 2.4 - rap * 0.3 : 2.9 + v * 0.5) * esc;
-  const gorro = perfil.d.equipo.gorro !== 'ninguno' ? 1 : 0;   // con gorro la cámara sube para que no tape la carretera
-  const dx = -Math.sin(camRumbo) * dist, dz = -Math.cos(camRumbo) * dist;
+  const dx = -Math.sin(camRumbo) * (dist + CAMARA.atras), dz = -Math.cos(camRumbo) * (dist + CAMARA.atras);
   const tx = coche.x + dx, tz = coche.z + dz;
-  let ty = coche.y + (alto + gorro * 1.3) * (M2 ? 1.35 : 1); const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
+  let ty = coche.y + (alto + CAMARA.arriba) * (M2 ? 1.35 : 1); const gy = circuito.alturaSuelo(tx, tz, coche.pista) + 1.4; if (ty < gy) ty = gy;
   if (!camInit) { camPos.set(tx, ty, tz); camInit = true; }
   else { camPos.x += (tx - camPos.x) * Math.min(1, dt * 14); camPos.z += (tz - camPos.z) * Math.min(1, dt * 14); camPos.y += (ty - camPos.y) * Math.min(1, dt * 8); }
   camera.position.copy(camPos);
@@ -608,7 +611,7 @@ function frame(ahora) {
       }
     } else if (estado === 'fin') { e = { gas: 0, freno: 1, giro: 0, mano: false }; coche.vx *= 0.985; coche.vz *= 0.985; }
     ultGas = e.gas || 0;
-    pasoCoche(coche, e, circuito);
+    pasoCoche(coche, e, circuito); suspension.paso(coche, DT);
     if (estado === 'carrera') { tCarrera += DT; trayecto.paso(coche); }
     if (estado === 'carrera') { if (coche.derrapando) stDerrape += DT; if (coche.turbo > 0) stBoost += DT; if (coche.golpe > 3) stGolpes++; if (coche.golpe > 0.3 && tCarrera - ultHit > 0.6) { ultHit = tCarrera; hits++; const h = $('hits'); h.textContent = '💥 HITS ' + hits; h.classList.add('pop'); setTimeout(() => h.classList.remove('pop'), 140); } if (coche.aire && !yaAire) stSaltos++; yaAire = !!coche.aire; }
     if (coche.nitro <= 0 && !circuito.regla.turboInf) boostFijo = false;
@@ -632,9 +635,7 @@ function frame(ahora) {
   // modelo 3D
   modelo.raiz.position.set(coche.x, coche.y, coche.z);
   modelo.raiz.rotation.set(-coche.cabeceo, coche.rumbo, coche.alabeo, 'YXZ');
-  const lean = Math.max(-0.07, Math.min(0.07, coche.omega * coche.vf * 0.0032));
-  modelo.cuerpo.rotation.z = lean;
-  modelo.cuerpo.rotation.x = Math.max(-0.03, Math.min(0.03, -(coche.vf > 0 ? 1 : 0) * 0.004 * 0)); // reservado
+  suspension.elegir(modelo.modelo); suspension.aplicar(modelo.cuerpo);   // carrocería sobre muelles (solo visual)
   // contravolante (solo visual, la física no cambia): al derrapar las ruedas delanteras apuntan hacia donde va el coche
   { const k = coche.vf > 4 ? Math.min(1, Math.max(0, (Math.abs(coche.vl) - 1) / 3)) : 0;
     const desliz = Math.max(-0.62, Math.min(0.62, Math.atan2(coche.vl, Math.max(4, coche.vf)) * 1.5));

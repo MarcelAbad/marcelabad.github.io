@@ -878,7 +878,7 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
       gr.userData.chispas = []; const nCh = llamaEstilo === 'arcoiris' ? 9 : 5;
       for (let j = 0; j < nCh; j++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), new THREE.MeshBasicMaterial({ color: llamaEstilo === 'arcoiris' ? 0xffffff : lcClaro, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.userData.fase = j / nCh; s.userData.dx = (Math.random() - 0.5) * 0.9; s.userData.dy = (Math.random() - 0.3) * 0.7; gr.add(s); gr.userData.chispas.push(s); }
     }
-    capas.forEach((c, k) => { c.renderOrder = k === 0 || k >= 3 ? 1 : k + 1; gr.add(c); }); gr.userData.capas = capas; raiz.add(gr); llamas.push(gr);
+    capas.forEach((c, k) => { c.renderOrder = k === 0 || k >= 3 ? 1 : k + 1; gr.add(c); }); gr.userData.capas = capas; cuerpo.add(gr); llamas.push(gr);
     // chispas de la boca del escape
     const chis = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })); gr.add(chis); gr.userData.chis = chis;
   }
