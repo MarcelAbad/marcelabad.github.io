@@ -144,6 +144,7 @@ function opcionesCoche() {
   return o;
 }
 function valorVista(cat) { const pv = (ui && ui.previas) || {}; return POR_ID[clave(cat, pv[cat] || perfil.d.equipo[cat])].valor; }
+const humoPropio = () => perfil.d.equipo.humo !== 'blanco';
 function construirModelo() {
   if (modelo) { scene.remove(modelo.raiz); modelo.raiz.traverse((m) => { if (m.isMesh) { m.geometry?.dispose?.(); } }); }
   modelo = crearCoche(opcionesCoche());
@@ -180,7 +181,7 @@ const polvoTex = (() => {
 })();
 // marcas de derrape en el suelo
 const MARCAS = 3600;
-const marcasMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 1.25), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), MARCAS);
+const marcasMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 1.25), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), MARCAS);
 marcasMesh.frustumCulled = false; marcasMesh.count = 0; marcasMesh.setColorAt(0, new THREE.Color(0x0c0c0e)); scene.add(marcasMesh);
 const _cMarca = new THREE.Color(), _qp = new THREE.Quaternion(), _ex = new THREE.Vector3(1, 0, 0);
 const COL_MARCA = { asphalt: 0x0a0a0c, tierra: 0x2b1b0e, gravel: 0x4d3f2b, fuera: 0x1c2512 };
@@ -198,7 +199,7 @@ function dejarMarcas() {
     const seguido = ult && dist < 8, ang = seguido ? Math.atan2(px - ult.x, pz - ult.z) : Math.atan2(coche.vx, coche.vz);
     const n = seguido ? Math.ceil(dist / 0.5) : 1;                                    // si el fotograma avanzó mucho, se rellenan las marcas intermedias: nunca quedan huecos
     const sa = Math.sin(ang), ca = Math.cos(ang);
-    _cMarca.setHex(coche.fuera ? COL_MARCA.fuera : (COL_MARCA[circuito.superficie] || COL_MARCA.asphalt));
+    _cMarca.setHex(circuito.nieve ? 0x56627a : coche.fuera ? COL_MARCA.fuera : (COL_MARCA[circuito.superficie] || COL_MARCA.asphalt));
     for (let k = 1; k <= n; k++) {
       const qx = (seguido ? ult.x + (px - ult.x) * k / n : px) - sa * 0.56, qz = (seguido ? ult.z + (pz - ult.z) * k / n : pz) - ca * 0.56;   // el borde delantero de la marca queda justo en la rueda, nunca por delante
       // la marca se apoya en el terreno: sigue su altura y su pendiente (así no se hunde ni flota en cuestas, tierra, grava o hierba)
@@ -456,7 +457,7 @@ function pintarFantasmas() {
 function resetCoche() {
   cpIdx = 0; avisoPuerta = false; splits = []; $('cp').classList.remove('on');
   grab = new Grabador(); recuperarPend = false; atasco = 0; yaRodo = false; stDerrape = stBoost = stGolpes = stSaltos = 0; yaAire = false; hits = 0; ultHit = -9; $('hits').textContent = '💥 HITS 0';
-  marcaN = 0; marcasMesh.count = 0;
+  marcaN = 0; marcaIdx = 0; marcasMesh.count = 0; for (const k in ultRueda) delete ultRueda[k];   // cada carrera empieza sin marcas (si no se pone a 0 el índice, reaparecen las de la anterior)
   Object.assign(coche, nuevoCoche(circuito)); trayecto = new GrabadoraTray(); tCarrera = 0; reiniciarFantasmas();
   camPos.set(0, 0, 0); camInit = false;
 }
@@ -666,7 +667,7 @@ function frame(ahora) {
     tPolvo = 0;
     const slide = coche.derrape;
     if ((coche.fuera || slide > 2.2) && coche.kmh > 12) {
-      const col = circuito.superficie === 'gravel' || coche.fuera ? 0xcdb48a : valorVista('humo');
+      const col = humoPropio() || !(circuito.superficie === 'gravel' || coche.fuera) ? valorVista('humo') : 0xcdb48a;   // el humo comprado se ve en cualquier suelo; con el blanco de serie, en tierra sale polvo
       const fx = Math.sin(coche.rumbo), fz = Math.cos(coche.rumbo);
       for (const lado of [-0.8, 0.8]) emitirPolvo(coche.x - fx * 1.7 + Math.cos(coche.rumbo) * lado, coche.y, coche.z - fz * 1.7 - Math.sin(coche.rumbo) * lado, -coche.vx * 0.12 + (Math.random() - 0.5) * 1.5, -coche.vz * 0.12 + (Math.random() - 0.5) * 1.5, 1.6 + Math.min(2.5, slide * 0.3), col);
     }
