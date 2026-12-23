@@ -83,7 +83,7 @@ circuito.estilo = (circuito.dia || ((circuito.regla.id === 'noche' || circuito.n
 // perfil del jugador (monedas, tienda, garaje) e idioma
 const suspension = new Suspension();
 // la misma cámara para todos los coches (ninguno ve más que otro), alta para que la pickup no tape la carretera
-const CAMARA = { arriba: 1.3, atras: 0.6 };
+const CAMARA = { arriba: 0.6, atras: -0.5 };
 const perfil = (DEMO || new URLSearchParams(location.search).has('todo')) ? Perfil.pruebaTodo() : new Perfil();
 const datosDemo = DEMO ? prepararDemo(perfil, semilla, circuito) : null;
 ponerIdioma(detectar(perfil.d.idioma));
