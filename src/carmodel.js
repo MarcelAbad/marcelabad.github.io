@@ -860,18 +860,25 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   }
 
   // --- llamaradas del escape (boost): conos aditivos anidados que tiemblan y se alargan ---
-  const lc = new THREE.Color(llama), lcClaro = lc.clone().lerp(new THREE.Color(0xffffff), 0.55), lcMedio = lc.clone().lerp(new THREE.Color(0xffe9a0), 0.35);
+  const lc = new THREE.Color(llama), lcClaro = lc.clone().lerp(new THREE.Color(0xfff2c0), 0.6), lcMedio = lc.clone().lerp(new THREE.Color(0xffe9a0), 0.22), lcBoca = new THREE.Color(0xfffbe8);
   const llamas = [];
-  const mkCono = (r, h, col, op) => { const g = new THREE.ConeGeometry(r, h, 14, 1, true); g.translate(0, h / 2, 0); g.rotateX(-Math.PI / 2); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); };
+  // cada capa lleva un degradado a lo largo: caliente en la boca, el color elegido en el medio y la punta que se deshace
+  const mkCono = (r, h, [boca, medio], op, normal = false) => {
+    const g = new THREE.ConeGeometry(r, h, 14, 8, true); g.translate(0, h / 2, 0);
+    const p = g.attributes.position, col = new Float32Array(p.count * 4), c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) { const u = Math.min(1, Math.max(0, p.getY(i) / h)); c.copy(boca).lerp(medio, Math.min(1, u / 0.45)); col.set([c.r, c.g, c.b, u < 0.4 ? 1 : Math.pow(1 - (u - 0.4) / 0.6, 1.3)], i * 4); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.rotateX(-Math.PI / 2);
+    return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: op, blending: normal ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  };
   for (const l of (M.escX || [-0.45, 0.45])) {
     const gr = new THREE.Group(); gr.position.set(l, M.ey, (M.escZ ?? -2.22) - 0.13); gr.visible = false;
-    const capas = [mkCono(0.2, 3.4, lc, 0.45), mkCono(0.14, 2.7, lcMedio, 0.6), mkCono(0.075, 1.9, lcClaro, 0.85), mkCono(0.3, 1.5, lc, 0.18)];
+    const capas = [mkCono(0.22, 3.7, [lcMedio, lc], 0.75, true), mkCono(0.14, 2.8, [lcClaro, lc], 0.75), mkCono(0.08, 1.8, [lcBoca, lcClaro], 0.95), mkCono(0.3, 1.6, [lc, lc], 0.2)];
     if (llamaEstilo) {   // llamas de fidelidad: más grandes, con núcleo brillante y chispas que salen disparadas
-      capas[2].material.opacity = 0.3; capas[1].material.opacity = 0.42; capas[0].material.opacity = 0.6; const extra = mkCono(0.17, llamaEstilo === 'arcoiris' ? 4.8 : 3.8, lc, 0.5); capas.push(extra); gr.add(extra);
+      capas[2].material.opacity = 0.3; capas[1].material.opacity = 0.42; capas[0].material.opacity = 0.6; const extra = mkCono(0.17, llamaEstilo === 'arcoiris' ? 4.8 : 3.8, [lc, lc], 0.5); capas.push(extra); gr.add(extra);
       gr.userData.chispas = []; const nCh = llamaEstilo === 'arcoiris' ? 9 : 5;
       for (let j = 0; j < nCh; j++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), new THREE.MeshBasicMaterial({ color: llamaEstilo === 'arcoiris' ? 0xffffff : lcClaro, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.userData.fase = j / nCh; s.userData.dx = (Math.random() - 0.5) * 0.9; s.userData.dy = (Math.random() - 0.3) * 0.7; gr.add(s); gr.userData.chispas.push(s); }
     }
-    capas.forEach((c) => gr.add(c)); gr.userData.capas = capas; raiz.add(gr); llamas.push(gr);
+    capas.forEach((c, k) => { c.renderOrder = k === 0 || k >= 3 ? 1 : k + 1; gr.add(c); }); gr.userData.capas = capas; raiz.add(gr); llamas.push(gr);
     // chispas de la boca del escape
     const chis = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })); gr.add(chis); gr.userData.chis = chis;
   }
