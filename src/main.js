@@ -238,35 +238,8 @@ function actualizarPolvo(dt) {
 }
 
 // ---------- entrada ----------
-// ---------- panel de ajuste en directo ----------
-const AJUSTES = [
-  ['vmax', 'Top speed', 30, 75, 1], ['accel', 'Acceleration', 6, 26, 0.5], ['freno', 'Brake power', 15, 60, 1],
-  ['volante', 'Steering angle', 0.25, 0.9, 0.01], ['agarre', 'Cornering grip (no drift)', 0.6, 1.8, 0.02],
-  ['manoGiro', 'Drift: how much it turns', 1, 2.4, 0.05], ['manoTope', 'Drift: max turn rate', 1, 2.8, 0.05], ['manoFreno', 'Drift: handbrake slowdown', 0, 6, 0.1], ['perdida', 'Drift: sideways speed loss', 0, 0.12, 0.002],
-  ['carga', 'Boost: charge speed', 0.3, 3, 0.05], ['nitroDur', 'Boost: seconds a full bar lasts', 1, 6, 0.1], ['turboAccel', 'Boost: power', 5, 34, 1], ['minDerrape', 'Slide needed to charge', 1, 6, 0.1]
-];
-try { Object.assign(TUNE, JSON.parse(localStorage.getItem('tune-v2') || '{}')); } catch (e) {}
-{
-  const caja = $('tune-lista');
-  for (const [k, nombre, mn, mx, st] of AJUSTES) {
-    const fila = document.createElement('label'); fila.innerHTML = '<span>' + nombre + '</span><input type="range" min="' + mn + '" max="' + mx + '" step="' + st + '"><b></b>';
-    const inp = fila.querySelector('input'), val = fila.querySelector('b');
-    inp.value = TUNE[k]; val.textContent = TUNE[k];
-    inp.addEventListener('input', () => { TUNE[k] = Number(inp.value); val.textContent = inp.value; try { localStorage.setItem('tune-v2', JSON.stringify(TUNE)); } catch (e) {} });
-    inp.addEventListener('change', () => inp.blur());
-    fila.dataset.k = k; caja.appendChild(fila);
-  }
-  const refrescar = () => caja.querySelectorAll('label').forEach(l => { const k = l.dataset.k; l.querySelector('input').value = TUNE[k]; l.querySelector('b').textContent = TUNE[k]; });
-  const gl = $('glow-rng'); gl.value = glow; gl.addEventListener('input', () => { glow = Number(gl.value); try { localStorage.setItem('glow-v2', String(glow)); } catch (e) {} }); gl.addEventListener('change', () => gl.blur());
-  const chk = $('fx-chk'); chk.checked = fxOn; chk.addEventListener('change', () => { fxOn = chk.checked; try { localStorage.setItem('fx-v1', fxOn ? '1' : '0'); } catch (e) {} chk.blur(); });
-  $('tune-btn').addEventListener('click', () => $('tune').classList.toggle('oculto'));
-  $('tune-cerrar').addEventListener('click', () => $('tune').classList.add('oculto'));
-  $('tune-reset').addEventListener('click', () => { Object.assign(TUNE, TUNE_DEF); try { localStorage.removeItem('tune-v2'); } catch (e) {} refrescar(); });
-  $('tune-copiar').addEventListener('click', async () => {
-    const txt = JSON.stringify(TUNE); $('tune-txt').value = txt; $('tune-txt').classList.remove('oculto'); $('tune-txt').select();
-    try { await navigator.clipboard.writeText(txt); $('tune-copiar').textContent = 'COPIED!'; setTimeout(() => $('tune-copiar').textContent = 'COPY SETTINGS', 1500); } catch (e) {}
-  });
-}
+// (el antiguo panel TUNE se quitó: nadie puede cambiar las físicas) borra lo que alguien hubiera tocado
+try { localStorage.removeItem('tune-v2'); } catch (e) {}
 // ---------- minimapa ----------
 const cvMapa = $('mapa'), gm = cvMapa.getContext('2d'), baseMapa = document.createElement('canvas');
 baseMapa.width = cvMapa.width; baseMapa.height = cvMapa.height;
@@ -304,7 +277,6 @@ addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.code === 'KeyR') reiniciar();
   if ((e.code === 'Escape' || e.code === 'KeyP') && estado !== 'menu') alternarPausa();
-  if (e.code === 'KeyT') $('tune').classList.toggle('oculto');
   if (e.code === 'KeyF') recuperar();
   if ((e.code === 'Enter' || e.code === 'Space') && estado === 'menu' && !(ui && ui.panelAbierto())) empezar();
 });
