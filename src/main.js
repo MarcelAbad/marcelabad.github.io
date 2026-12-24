@@ -835,7 +835,7 @@ async function sincronizarVictorias() {
     if (v.ahora > v.antes) {
       const primera = !(v.antes > 0), skyline = v.ahora >= 5 && v.antes < 5;
       ui.toast(primera ? (idiomaActual() === 'es' ? '🏆 ¡Has ganado un día! Pintura <b>Oro de campeón</b> desbloqueada' : '🏆 You won a day! <b>Champion gold</b> paint unlocked') : '🏆 ' + v.ahora + (idiomaActual() === 'es' ? ' victorias' : ' wins'), 5000);
-      if (skyline) setTimeout(() => ui.toast(idiomaActual() === 'es' ? '🏆 ¡5 días ganados! <b>Skyline R34</b> desbloqueado en el garaje' : '🏆 5 days won! <b>Skyline R34</b> unlocked in your garage', 6000), primera ? 5200 : 0);
+      if (skyline) setTimeout(() => ui.toast(idiomaActual() === 'es' ? '🏆 ¡5 días ganados! <b>Ronin GT</b> desbloqueado en el garaje' : '🏆 5 days won! <b>Ronin GT</b> unlocked in your garage', 6000), primera ? 5200 : 0);
     }
   } catch (e) {}
 }
