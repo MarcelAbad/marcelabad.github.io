@@ -555,6 +555,17 @@ function ponerGorro(cuerpo) {
   g.add(tela, vuelta, pompon);
   g.scale.setScalar(0.6); g.position.set(0, alto - 0.04, z); cuerpo.add(g);
 }
+// borde de luz: un reflejo en el contorno de la chapa que separa el coche del fondo; world.js pone el color y la fuerza de cada mapa
+export const BORDE = { color: { value: new THREE.Color(0xdcecff) }, fuerza: { value: 0 } };
+function conBorde(mat) {
+  const antes = mat.onBeforeCompile, clave = mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? '' : mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    antes.call(mat, sh, r);
+    sh.uniforms.bordeColor = BORDE.color; sh.uniforms.bordeFuerza = BORDE.fuerza;
+    sh.fragmentShader = 'uniform vec3 bordeColor;\nuniform float bordeFuerza;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'float canto = 1.0 - saturate(dot(normal, normalize(vViewPosition)));\n  outgoingLight += bordeColor * (canto * canto * canto) * bordeFuerza;\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'borde' + clave;
+}
 // rayas rojas y blancas en diagonal sobre la pintura: se calculan con la posición de cada punto dentro del coche (aCarro), así siguen de una pieza a otra
 export const CARAMELO = 0xfff1f1;
 function rayar(mat) {
@@ -596,6 +607,7 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   const mPint = pintura(color);
   const mPintD = mPint.clone(); mPintD.side = THREE.DoubleSide;
   if (caramelo) { rayar(mPint); rayar(mPintD); }
+  conBorde(mPint); conBorde(mPintD);
   const mCristal = new (ligero ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color: 0x0d1822, metalness: 0.1, roughness: 0.04, transparent: true, opacity: 0.94, envMap: ENTORNO || null, envMapIntensity: 0.45 });
   const mNegro = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.55, metalness: 0.2 });
   const mCromo = new THREE.MeshStandardMaterial({ color: 0xdfe3ea, roughness: 0.12, metalness: 1, envMap: ENTORNO || null, envMapIntensity: 1.6 });

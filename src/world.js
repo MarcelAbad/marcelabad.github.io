@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANCHO, CELDA, mulberry32 } from './track.js';
 import { decorarNavidad, crearRegalos, volarTrineos } from './navidad.js';
+import { BORDE } from './carmodel.js';
+// ?clasico: aspecto anterior al 24-12 (para comparar)
+const CLASICO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('clasico');
 
 const col = (h) => new THREE.Color(h);
 // colores de neón de cada regla del día
@@ -73,6 +76,9 @@ export function construirMundo(circuito, renderer) {
     cielo.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2.2, sizeAttenuation: false, fog: false, depthWrite: false, transparent: true, opacity: 0.85 })));
   }
 
+  if (!CLASICO && EST === 'atardecer') scene.fog = new THREE.Fog(horiz, 45, 1150);   // bruma de polvo: el fondo se separa del primer plano
+  BORDE.color.value.set(EST === 'atardecer' ? 0xffb066 : NOCHE ? 0x8fa8ff : 0xdcecff); BORDE.fuerza.value = CLASICO ? 0 : EST === 'atardecer' ? 1.15 : 0.6;
+
   // ---------- luces ----------
   scene.add(NOCHE ? new THREE.HemisphereLight(0x7f8fe0, 0x24383c, circuito.regla?.id === 'noche' ? 0.18 : 1.7) : new THREE.HemisphereLight(col(pal.cielo).lerp(col(0xffffff), 0.6), col(pal.a).lerp(col(0xffffff), 0.25), 2.6));
   const sol = new THREE.DirectionalLight(col(pal.sol), NOCHE ? (circuito.regla?.id === 'noche' ? 0.12 : 1.6) : EST === 'atardecer' ? 3.0 : 3.4);
@@ -129,11 +135,19 @@ export function construirMundo(circuito, renderer) {
     for (let i = 0; i < ancho * alto; i++) { uv[i * 2] = pos[i * 3] / 7; uv[i * 2 + 1] = pos[i * 3 + 2] / 7; }
     gt.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
+  // relieve falso: se compara la textura con la de un paso hacia el sol (ladera iluminada o en sombra); en el desierto, además, ondas de arena
+  const paso = `vec2(${(SOLDIR.x * 0.022).toFixed(4)}, ${(SOLDIR.z * 0.022).toFixed(4)})`;
+  const RELIEVE = `\n  float relieve = dA.r - texture2D(map, vMapUv + ${paso}).r; diffuseColor.rgb *= 1.0 + relieve * 0.95;
+  vec3 grano = texture2D(map, vMapUv * 3.7 + vec2(0.21, 0.63)).rgb; diffuseColor.rgb *= 0.55 + grano.r * 0.55;` + (DESIERTO && !NV ? `
+  float fase = dot(vMapUv, vec2(19.0, 8.0)) + dB.r * 14.0 + dA.r * 2.0; float cerca = 1.0 - smoothstep(0.6, 2.4, fwidth(fase));
+  float onda = sin(fase); diffuseColor.rgb *= 1.0 + (smoothstep(0.35, 1.0, onda) * 0.15 - smoothstep(0.45, 1.0, -onda) * 0.15) * cerca * smoothstep(0.9, 0.985, vLlano);` : '');
   const matTerreno = new THREE.MeshLambertMaterial({ vertexColors: true, map: texturaSuelo(renderer, EST === 'comic' ? 0.4 : DESIERTO ? 0.6 : 1) });
   matTerreno.onBeforeCompile = (sh) => {   // dos escalas de la misma textura multiplicadas: el detalle no se ve repetido
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>',
-      'vec3 dA = texture2D(map, vMapUv).rgb; vec3 dB = texture2D(map, vMapUv * 0.19 + vec2(0.37, 0.11)).rgb; diffuseColor.rgb *= dA * dB * 1.55;');
+      'vec3 dA = texture2D(map, vMapUv).rgb; vec3 dB = texture2D(map, vMapUv * 0.19 + vec2(0.37, 0.11)).rgb; diffuseColor.rgb *= dA * dB * 1.55;' + (CLASICO ? '' : RELIEVE));
   };
+  if (!CLASICO && DESIERTO && !NV) { const antes = matTerreno.onBeforeCompile; matTerreno.onBeforeCompile = (sh) => { antes(sh); sh.vertexShader = 'varying float vLlano;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLlano = normal.y;'); sh.fragmentShader = 'varying float vLlano;\n' + sh.fragmentShader; }; }
+  matTerreno.customProgramCacheKey = () => 'suelo' + (CLASICO ? 0 : DESIERTO ? 2 : 1);
   const terreno = new THREE.Mesh(gt, matTerreno);
   terreno.receiveShadow = true;
   scene.add(terreno);
@@ -221,7 +235,7 @@ export function construirMundo(circuito, renderer) {
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
   };
   {
-    const { tex, emi } = texturaCarretera(circuito.superficie, NEON, AC, NIEVE);
+    const { tex, emi } = texturaCarretera(circuito.superficie, NEON, AC, NIEVE, !CLASICO, DESIERTO);
     cinta(circuito.pts, ANCHO, ANCHO + 1.6, (p) => p.s, tex, emi, 0, 0);
     for (const r of circuito.ramas) {
       const t2 = texturaCarretera('gravel', NEON, { a: 0xffb000, b: 0xffb000 }, NIEVE);
@@ -635,7 +649,17 @@ function pintar(geo, hex) {
   geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
 }
 
-function texturaCarretera(sup, noche, AC, nieve = false) {
+// detalle del asfalto y la tierra: piedrecitas, goma en las rodadas, parches y arena que invade el borde (solo cambia el dibujo de la textura)
+function detallarFirme(g, W, H, asfalto, noche, desierto) {
+  const rr = mulberry32(4242), envuelto = (y, h, fn) => { fn(y); if (y + h > H) fn(y - H); };
+  for (let i = 0; i < 16; i++) { const x = W * (0.14 + rr() * 0.62), y = rr() * H, w = 14 + rr() * 40, h = 12 + rr() * 46; g.fillStyle = rr() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.03)'; envuelto(y, h, (yy) => g.fillRect(x, yy, w, h)); }
+  const n = asfalto ? 3200 : 2000;
+  for (let i = 0; i < n; i++) { const x = W * 0.12 + rr() * W * 0.76, y = rr() * H, t = 0.7 + rr() * 0.8, claro = rr() < 0.45; g.fillStyle = claro ? (noche ? 'rgba(190,196,220,0.16)' : asfalto ? 'rgba(200,200,196,0.13)' : 'rgba(235,208,160,0.28)') : 'rgba(0,0,0,0.18)'; g.fillRect(x, y, t, t); }
+  for (const c of [0.27, 0.39, 0.61, 0.73]) { const gr = g.createLinearGradient(W * c - 11, 0, W * c + 11, 0); gr.addColorStop(0, 'rgba(8,6,6,0)'); gr.addColorStop(0.5, asfalto ? 'rgba(8,6,6,0.24)' : 'rgba(60,40,24,0.32)'); gr.addColorStop(1, 'rgba(8,6,6,0)'); g.fillStyle = gr; g.fillRect(W * c - 11, 0, 22, H); }
+  const arena = noche ? '70,58,48' : desierto ? '196,128,78' : '150,126,92';
+  for (const lado of [0, 1]) for (let i = 0; i < 200; i++) { const d = rr() * rr() * W * 0.085, x = lado ? W * 0.9 - d : W * 0.1 + d, y = rr() * H, t = 0.8 + rr() * 2.4; g.fillStyle = `rgba(${arena},${0.3 + rr() * 0.35})`; g.beginPath(); g.arc(x, y, t * 0.7, 0, 6.2832); g.fill(); }
+}
+function texturaCarretera(sup, noche, AC, nieve = false, detalle = false, desierto = false) {
   const W = 256, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   const asfalto = sup === 'asphalt';
@@ -655,6 +679,8 @@ function texturaCarretera(sup, noche, AC, nieve = false) {
     for (let i = 0; i < 26; i++) { g.fillStyle = asfalto ? 'rgba(52,56,64,0.28)' : 'rgba(110,92,70,0.28)'; g.fillRect(W * (0.2 + Math.random() * 0.6), Math.random() * H, 8 + Math.random() * 18, 4 + Math.random() * 10); }
     g.globalAlpha = 0.55;
   }
+  if (detalle && desierto) { g.fillStyle = noche ? 'rgba(70,44,34,1)' : 'rgba(146,96,64,1)'; g.fillRect(0, 0, W * 0.1, H); g.fillRect(W * 0.9, 0, W * 0.1, H); }
+  if (detalle && !nieve) detallarFirme(g, W, H, asfalto, noche, desierto);
   let emi = null;
   if (noche) {
     const ce = document.createElement('canvas'); ce.width = W; ce.height = H; const e = ce.getContext('2d');
