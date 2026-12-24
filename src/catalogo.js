@@ -73,6 +73,7 @@ export const OBJETOS = [
   ex('luces', 'navidad', 'Luces de Navidad', 'Christmas lights', 'navidad', 'Junta 100 regalos el 24 de diciembre', 'Grab 100 presents on December 24', (p) => !!(p.poseidos && p.poseidos['luces:navidad']), (p) => [p.regalosNav || 0, 100]),
   ex('gorro', 'papanoel', 'Gorro de Papá Noel', 'Santa hat', 'papanoel', 'Juega el 24 de diciembre', 'Play on December 24', (p) => !!(p.poseidos && p.poseidos['gorro:papanoel']), (p) => [p.poseidos && p.poseidos['gorro:papanoel'] ? 1 : 0, 1]),
   // llama del boost
+  { ...ex('llama', 'navidad', 'Turbo navideño', 'Christmas turbo', 0x25e86a, 'Junta 500 regalos el 24 de diciembre', 'Grab 500 presents on December 24', (p) => !!(p.poseidos && p.poseidos['llama:navidad']), (p) => [p.regalosNav || 0, 500]), estilo: 'navidad' },
   o('llama', 'naranja', 'Naranja', 'Orange', 0, 1, 0xffaa28), o('llama', 'azul', 'Azul', 'Blue', 200, 2, 0x3aa0ff), o('llama', 'verde', 'Verde', 'Green', 200, 2, 0x5dff9a),
   o('llama', 'morada', 'Morada', 'Purple', 300, 4, 0xb44dff), o('llama', 'rosa', 'Rosa', 'Pink', 300, 4, 0xff5ac8), o('llama', 'blanca', 'Blanca', 'White', 400, 6, 0xffffff),
   // avatar (se ve en el perfil y en el ranking)

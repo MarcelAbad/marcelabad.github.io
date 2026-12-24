@@ -773,7 +773,7 @@ async function enviarRegalos() {
 }
 function contarRegalos(paq) {
   const antes = perfil.d.regalosNav || 0, total = antes + coche.nRegalos; perfil.d.regalosNav = total;
-  const premios = [[1, 'pintura:baston', t('gf_p1')], [100, 'luces:navidad', t('gf_p2')]];
+  const premios = [[1, 'pintura:baston', t('gf_p1')], [100, 'luces:navidad', t('gf_p2')], [500, 'llama:navidad', t('gf_p3')]];
   for (const [min, clave, txt] of premios) if (total >= min && !perfil.d.poseidos[clave]) { perfil.d.poseidos[clave] = true; setTimeout(() => ui.toast('🎁 ' + t('gf_won') + ' ' + txt.split(': ')[1], 5000), 1500); }
   perfil.guardar();
   if (paq && coche.nRegalos > 0) { guardarCola(leerCola().concat(paq)); enviarRegalos(); }

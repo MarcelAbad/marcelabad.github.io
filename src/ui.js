@@ -140,7 +140,10 @@ export function crearUI(ctx) {
   async function cargarRegalos() { regDatos = null; if (tab === 'ranking') pintar(); regDatos = await online.regalos(EVENTO, perfil.d.id); if (tab === 'ranking') pintar(); }
   function pintarRegalos() {
     const mios = perfil.d.regalosNav || 0;
-    const premios = `<p class="hint">${t('gf_hint')}<br>🍬 ${t('gf_p1')} ${mios >= 1 ? '✓' : ''}<br>🎄 ${t('gf_p2')} (${Math.min(mios, 100)}/100)</p>`;
+    const pct = mios >= 500 ? 100 : mios >= 100 ? 50 + (mios - 100) / 400 * 50 : mios / 100 * 50;   // la barra reparte: 0-100 la primera mitad, 100-500 la segunda
+    const tarjeta = (min, img, nombre) => { const ok = mios >= min; return `<div class="gf-premio ${ok ? 'ok' : ''} ${min === 500 ? 'gordo' : ''}"><img src="./icons/premio-${img}.jpg" alt=""><b>${nombre}</b><span>🎁 ${min}</span><em>${ok ? '✓ ' + t('gf_got') : (min - mios) + ' ' + t('gf_left')}</em></div>`; };
+    const premios = `<div class="gf-yo"><b>🎁 ${mios}</b><small>${t('gf_have')}</small></div><div class="gf-barra"><i style="width:${pct}%"></i><u style="left:50%"></u></div><div class="gf-escala"><span>0</span><span>100</span><span>500</span></div>
+      <div class="gf-premios">${tarjeta(1, 'caramelo', t('gf_n1'))}${tarjeta(100, 'luces', t('gf_n2'))}${tarjeta(500, 'turbo', t('gf_n3'))}</div><p class="hint">${t('gf_hint')}<br>${t('gf_until')}</p>`;
     if (!regDatos) return premios + `<p class="hint">${t('rk_loading')}</p>`;
     if (!regDatos.ok) return premios + `<p class="hint">${t('rk_error')}</p>`;
     const fila = (f, yo) => `<div class="fila rk ${yo ? 'yo' : ''} ${f.rango <= 3 ? 'p' + f.rango : ''}"><button class="rk-ver" ${yo ? '' : `data-jugador="${f.id}"`}><span class="pos">${MEDALLA[f.rango - 1] || f.rango}</span><span class="av">${f.avatar ? avatarDe(f.avatar) : ''}</span><span class="nm">${bandera(f.pais)}<i>${esc(f.nombre)}</i></span><b>🎁 ${f.total}</b></button><span class="gh-vacio"></span></div>`;

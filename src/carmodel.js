@@ -435,37 +435,126 @@ const encima = (S, ancho, zC, largo, sobre, xC = 0) => (u, v) => { const x = xC 
 
 const conTextura = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
-// luces de Navidad: una tira de bombillas por cada costado y otra por encima, que parpadean por colores
+// TURBO NAVIDEÑO (premio de 500 regalos): fuego de verdad hecho con partículas (núcleo blanco, verde y rojo), chispas doradas con estela y escarcha que centellea
+const matParticulas = (suma) => new THREE.ShaderMaterial({
+  uniforms: { alto: { value: 720 } }, transparent: true, depthWrite: false, blending: suma ? THREE.AdditiveBlending : THREE.NormalBlending,
+  vertexShader: 'attribute vec4 aColor; attribute float aTam; uniform float alto; varying vec4 vColor; void main() { vColor = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = min(aTam * alto * projectionMatrix[1][1] * 0.5 / -mv.z, 220.0); }',
+  fragmentShader: 'varying vec4 vColor; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(vColor.rgb, vColor.a * a * a); }'
+});
+function turboNavidad(gr) {
+  const nube = (n, suma, orden) => {
+    const geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), col = new Float32Array(n * 4), tam = new Float32Array(n);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aColor', new THREE.BufferAttribute(col, 4)); geo.setAttribute('aTam', new THREE.BufferAttribute(tam, 1));
+    const mat = matParticulas(suma), p = new THREE.Points(geo, mat), v = new THREE.Vector2(); p.frustumCulled = false; p.renderOrder = orden; p.onBeforeRender = (r) => { mat.uniforms.alto.value = r.getRenderTarget() ? r.getRenderTarget().height : r.getDrawingBufferSize(v).y; }; gr.add(p);
+    return { n, geo, pon: (i, x, y, z, c, a, t) => { pos.set([x, y, z], i * 3); col.set([c.r, c.g, c.b, a], i * 4); tam[i] = t; }, listo: () => { geo.attributes.position.needsUpdate = geo.attributes.aColor.needsUpdate = geo.attributes.aTam.needsUpdate = true; } };
+  };
+  const azar = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const BLANCO = new THREE.Color(1, 0.98, 0.9), VERDE = new THREE.Color(0.06, 0.95, 0.32), ROJO = new THREE.Color(1, 0.06, 0.04), BRASA = new THREE.Color(0.45, 0, 0.02), ORO = new THREE.Color(1, 0.72, 0.22), HIELO = new THREE.Color(0.85, 0.94, 1), c = new THREE.Color();
+  const fuego = nube(240, false, 3), nucleo = nube(80, true, 4), polvo = nube(70, true, 5);
+  const NCH = 34, chPos = new Float32Array(NCH * 6), chCol = new Float32Array(NCH * 8), chGeo = new THREE.BufferGeometry();
+  chGeo.setAttribute('position', new THREE.BufferAttribute(chPos, 3)); chGeo.setAttribute('color', new THREE.BufferAttribute(chCol, 4));
+  const chispas = new THREE.LineSegments(chGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false })); chispas.frustumCulled = false; chispas.renderOrder = 6; gr.add(chispas);
+  const reflejo = [0x16ff6a, 0xff1a14].map((color, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color, map: halo(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.rotation.x = -Math.PI / 2; m.position.set(0, -gr.position.y / 1.3 + 0.06, k ? -2.3 : -0.6); gr.add(m); return m; });
+  return (t, largo) => {
+    reflejo.forEach((m, k) => { const p = 0.85 + 0.15 * Math.sin(t * 31 + k * 2); m.scale.set((k ? 2.6 : 2) * p, (k ? 3.4 : 2.4) * p, 1); m.material.opacity = (k ? 0.42 : 0.5) * largo * p; });
+    for (let i = 0; i < fuego.n; i++) {   // cuerpo de la llama: verde vivo en la boca que vira a rojo y se apaga
+      const u = (t * (2.6 + azar(i, 1)) + azar(i, 2)) % 1, a = azar(i, 3) * 6.2832, r = (0.05 + 0.42 * u) * azar(i, 4), ond = Math.sin(t * 23 + i) * 0.07 * u;
+      if (u < 0.42) c.copy(VERDE).lerp(ROJO, Math.max(0, (u - 0.18) / 0.24)); else c.copy(ROJO).lerp(BRASA, (u - 0.42) / 0.58);
+      fuego.pon(i, Math.cos(a) * r + ond, Math.sin(a) * r * 0.75 + u * u * 0.22, -u * 3.1 * largo, c, 0.9 * Math.pow(1 - u, 0.9) * largo, 0.34 + 0.55 * Math.sin(Math.PI * Math.min(1, u * 0.9)));
+    }
+    for (let i = 0; i < nucleo.n; i++) {   // corazón incandescente
+      const u = (t * (3.8 + azar(i, 5)) + azar(i, 6)) % 1, a = azar(i, 7) * 6.2832, r = 0.07 * azar(i, 8) * (0.4 + u);
+      c.copy(BLANCO).lerp(VERDE, u); nucleo.pon(i, Math.cos(a) * r, Math.sin(a) * r, -u * 1.25 * largo, c, 0.7 * (1 - u) * largo, 0.42 * (1 - u * 0.6));
+    }
+    for (let i = 0; i < polvo.n; i++) {   // escarcha y purpurina dorada: puntos diminutos que centellean
+      const u = (t * (0.9 + azar(i, 9) * 0.6) + azar(i, 10)) % 1, a = azar(i, 11) * 6.2832, r = 0.1 + u * (0.35 + 0.6 * azar(i, 12)), cent = Math.pow(0.5 + 0.5 * Math.sin(t * (9 + azar(i, 13) * 14) + i), 3);
+      polvo.pon(i, Math.cos(a) * r, Math.abs(Math.sin(a)) * r * 0.8 + 0.05, -(0.3 + u * 3.4) * largo, i % 3 ? HIELO : ORO, (0.25 + 0.75 * cent) * (1 - u) * largo, 0.05 + 0.1 * cent);
+    }
+    for (let i = 0; i < NCH; i++) {   // chispas: saltan del escape, caen y dejan una raya
+      const u = (t * (1.7 + azar(i, 14)) + azar(i, 15)) % 1, vx = (azar(i, 16) - 0.5) * 1.5, vy = azar(i, 17) * 1.1, vz = 2.4 + azar(i, 18) * 2;
+      const en = (q, k) => { chPos.set([vx * q, Math.max(-0.3, vy * q - 1.5 * q * q), -vz * q * largo], k); };
+      en(u, i * 6); en(Math.max(0, u - 0.07), i * 6 + 3);
+      c.copy(ORO).lerp(i % 4 === 0 ? VERDE : ROJO, u * 0.7); chCol.set([1, 0.95, 0.7, (1 - u) * largo, c.r, c.g, c.b, 0], i * 8);
+    }
+    fuego.listo(); nucleo.listo(); polvo.listo(); chGeo.attributes.position.needsUpdate = chGeo.attributes.color.needsUpdate = true;
+  };
+}
+
+// luces de Navidad: guirnalda con cable que cuelga en ondas por los costados y el techo, bombillas con casquillo y halo que corren de color
+let HALO = null;
+function halo() {
+  if (HALO) return HALO;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return (HALO = conTextura(cv));
+}
 function ponerLuces(cuerpo, yLado) {
   cuerpo.updateMatrixWorld(true);
   const rayo = new THREE.Raycaster(), mallas = []; cuerpo.traverse((o) => { if (o.isMesh) mallas.push(o); });
   const toca = (de, dir) => { rayo.set(cuerpo.localToWorld(de), dir); const h = rayo.intersectObjects(mallas, false)[0]; return h ? cuerpo.worldToLocal(h.point.clone()) : null; };
-  const sitios = [];
-  for (let z = -1.95; z <= 1.95; z += 0.27) {
-    for (const lado of [1, -1]) { const y = yLado + Math.sin(z * 9) * 0.05, h = toca(new THREE.Vector3(lado * 6, y, z), new THREE.Vector3(-lado, 0, 0)); if (h && Math.abs(h.x) > 0.25) sitios.push([h.x + lado * 0.05, y, z]); }
-    const t = toca(new THREE.Vector3(0.03, 6, z), new THREE.Vector3(0, -1, 0)); if (t) sitios.push([0, t.y + 0.07, z]);
+  const N = 49, Z0 = -1.95, Z1 = 1.95, zDe = (i) => Z0 + (Z1 - Z0) * i / (N - 1), tramos = [];
+  // cada costado: 4 ondas colgando; la separación a la chapa se suaviza para que el cable no se meta en los pasos de rueda
+  for (const lado of [1, -1]) {
+    const onda = (i) => yLado + 0.16 - 0.2 * Math.abs(Math.sin(i / (N - 1) * Math.PI * 4));
+    const x = []; for (let i = 0; i < N; i++) { const h = toca(new THREE.Vector3(lado * 6, onda(i), zDe(i)), new THREE.Vector3(-lado, 0, 0)); x.push(h && Math.abs(h.x) > 0.2 ? Math.abs(h.x) : 0); }
+    const gordo = x.map((_, i) => Math.max(...x.slice(Math.max(0, i - 2), i + 3))), liso = gordo.map((_, i) => { const t = gordo.slice(Math.max(0, i - 2), i + 3).filter((v) => v); return t.length && gordo[i] ? t.reduce((a, b) => a + b, 0) / t.length : 0; });
+    let tramo = [];
+    for (let i = 0; i < N; i++) { if (liso[i]) tramo.push(new THREE.Vector3(lado * (liso[i] + 0.06), onda(i), zDe(i))); else if (tramo.length) { tramos.push(tramo); tramo = []; } }
+    if (tramo.length) tramos.push(tramo);
   }
-  const bases = [0xff2a2a, 0x2bff5a, 0xffd21a, 0x2a9bff].map((c) => new THREE.Color(c)), mats = bases.map((c) => new THREE.MeshBasicMaterial({ color: c.clone() })), geo = new THREE.SphereGeometry(0.085, 10, 8);
-  sitios.forEach((p, i) => {
-    const m = new THREE.Mesh(geo, mats[i % 4]); m.position.set(...p); cuerpo.add(m);
-    if (i < 4) m.onBeforeRender = () => { const t = performance.now() / 220; mats.forEach((mat, k) => mat.color.copy(bases[k]).multiplyScalar(0.45 + 0.75 * Math.max(0, Math.sin(t + k * 1.6)))); };
+  // por arriba: dos hileras simétricas a los lados del techo y del capó, en ondas pequeñas
+  for (const lado of [1, -1]) { let tramo = []; for (let i = 0; i < N; i++) { const z = zDe(i), h = toca(new THREE.Vector3(lado * 0.46, 6, z), new THREE.Vector3(0, -1, 0)); if (h) tramo.push(new THREE.Vector3(lado * 0.46, h.y + 0.07 + 0.035 * Math.abs(Math.sin(i / (N - 1) * Math.PI * 7)), z)); else if (tramo.length) { tramos.push(tramo); tramo = []; } } if (tramo.length) tramos.push(tramo); }
+  const cable = new THREE.MeshStandardMaterial({ color: 0x0e3d22, roughness: 0.6 }), sitios = [];
+  for (const t of tramos) {
+    if (t.length < 3) continue;
+    const c = new THREE.CatmullRomCurve3(t); cuerpo.add(new THREE.Mesh(new THREE.TubeGeometry(c, t.length * 3, 0.012, 5), cable));
+    const n = Math.max(2, Math.round(c.getLength() / 0.34)); for (let k = 0; k <= n; k++) sitios.push(c.getPointAt(k / n));
+  }
+  const bases = [0xff2b36, 0xffc21a, 0x25e86a, 0x2fa8ff].map((c) => new THREE.Color(c));
+  const bulbo = new THREE.SphereGeometry(0.066, 10, 8); bulbo.scale(1, 1.45, 1); const casq = new THREE.CylinderGeometry(0.028, 0.028, 0.045, 8), mCasq = new THREE.MeshStandardMaterial({ color: 0xd9a52b, metalness: 0.7, roughness: 0.35 });
+  const m4 = new THREE.Matrix4();
+  const casquillos = new THREE.InstancedMesh(casq, mCasq, sitios.length); sitios.forEach((p, i) => casquillos.setMatrixAt(i, m4.makeTranslation(p.x, p.y - 0.015, p.z))); cuerpo.add(casquillos);
+  const grupos = bases.map((c, k) => {
+    const mios = sitios.filter((_, i) => i % 4 === k), mat = new THREE.MeshBasicMaterial({ color: c.clone(), toneMapped: false });
+    const inst = new THREE.InstancedMesh(bulbo, mat, mios.length); mios.forEach((p, i) => inst.setMatrixAt(i, m4.makeTranslation(p.x, p.y - 0.1, p.z))); cuerpo.add(inst);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(mios.flatMap((p) => [p.x, p.y - 0.1, p.z]), 3));
+    const pm = new THREE.PointsMaterial({ color: c, map: halo(), size: 0.75, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9, toneMapped: false }); cuerpo.add(new THREE.Points(g, pm));
+    return { mat, pm };
   });
+  casquillos.onBeforeRender = () => { const t = performance.now() / 260; grupos.forEach((g, k) => { const v = 0.5 + 0.5 * Math.sin(t - k * Math.PI / 2); g.mat.color.copy(bases[k]).multiplyScalar(0.7 + 0.5 * v); g.pm.opacity = 0.35 + 0.65 * v; }); };
 }
-// gorro de Papá Noel: se apoya en el punto más alto del centro del coche (techo, o casco en el F1 y el buggy)
+// gorro de Papá Noel: una sola pieza de tela que sube, se dobla y cae hacia atrás (la punta se balancea), con vuelta de pelo y pompón
 function ponerGorro(cuerpo) {
   cuerpo.updateMatrixWorld(true);
   const rayo = new THREE.Raycaster(), abajo = new THREE.Vector3(0, -1, 0); let alto = 0.9, z = -0.2;
   const mallas = []; cuerpo.traverse((o) => { if (o.isMesh) mallas.push(o); });
   for (const zz of [-0.5, -0.2, 0.1]) { rayo.set(cuerpo.localToWorld(new THREE.Vector3(0.12, 6, zz)), abajo); const h = rayo.intersectObjects(mallas, false)[0]; if (h) { const y = cuerpo.worldToLocal(h.point.clone()).y; if (y > alto) { alto = y; z = zz; } } }
-  const rojo = new THREE.MeshStandardMaterial({ color: 0xd8141c, roughness: 0.75, emissive: 0x5a0508 }), blanco = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, emissive: 0x555555 });
-  const g = new THREE.Group(), pon = (geo, mat, x, y, zz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, zz); m.castShadow = true; g.add(m); return m; };
-  pon(new THREE.TorusGeometry(0.46, 0.13, 10, 24), blanco, 0, 0.08, 0).rotation.x = Math.PI / 2;
-  pon(new THREE.CylinderGeometry(0.2, 0.45, 0.55, 20), rojo, 0, 0.38, 0);
-  pon(new THREE.ConeGeometry(0.2, 0.6, 16), rojo, 0.2, 0.83, 0).rotation.z = -0.75;
-  pon(new THREE.SphereGeometry(0.15, 14, 10), blanco, 0.43, 1.02, 0);
+  const rojo = new THREE.MeshStandardMaterial({ color: 0xd8141c, roughness: 0.75, emissive: 0x4a0407 }), blanco = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, emissive: 0x555555 });
+  const g = new THREE.Group(), U = 26, V = 24;
+  const eje = new THREE.CatmullRomCurve3([[0, 0.05, 0], [0.01, 0.42, -0.01], [0.1, 0.74, -0.08], [0.34, 0.86, -0.22], [0.6, 0.72, -0.36], [0.72, 0.46, -0.44]].map((p) => new THREE.Vector3(...p)));
+  const radio = (u) => 0.46 * Math.pow(1 - u, 1.15) + 0.055;
+  const pos = new Float32Array((U + 1) * (V + 1) * 3), idx = [];
+  for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) { const a = i * (V + 1) + j, b = a + V + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
+  const puntos = eje.getSpacedPoints(U), tang = puntos.map((_, i) => eje.getTangentAt(i / U));
+  // marco que se arrastra a lo largo del eje, para que la tela no se retuerza
+  const N0 = new THREE.Vector3(1, 0, 0), marcos = []; { const n = N0.clone(), q = new THREE.Quaternion(); for (let i = 0; i <= U; i++) { if (i) n.applyQuaternion(q.setFromUnitVectors(tang[i - 1], tang[i])); marcos.push([n.clone(), new THREE.Vector3().crossVectors(tang[i], n).normalize()]); } }
+  const pompon = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 2), blanco); pompon.castShadow = true;
+  const c = new THREE.Vector3(), pliega = (t) => {
+    for (let i = 0; i <= U; i++) {
+      const u = i / U, bal = u * u; c.copy(puntos[i]); c.x += Math.sin(t * 3.1) * 0.05 * bal; c.z += Math.sin(t * 4.3 + 1) * 0.07 * bal; c.y += Math.sin(t * 5.2) * 0.035 * bal;
+      const [n, b] = marcos[i], r = radio(u);
+      for (let j = 0; j <= V; j++) { const a = j / V * Math.PI * 2, k = (i * (V + 1) + j) * 3, x = Math.cos(a) * r, y = -Math.sin(a) * r; pos[k] = c.x + n.x * x + b.x * y; pos[k + 1] = c.y + n.y * x + b.y * y; pos[k + 2] = c.z + n.z * x + b.z * y; }
+      if (i === U) pompon.position.copy(c).addScaledVector(tang[U], 0.1);
+    }
+    geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+  };
+  pliega(0);
+  const tela = new THREE.Mesh(geo, rojo); tela.castShadow = true; tela.frustumCulled = false; rojo.side = THREE.DoubleSide; tela.onBeforeRender = () => pliega(performance.now() / 1000);
+  const vuelta = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.13, 14, 40), blanco); vuelta.rotation.x = Math.PI / 2; vuelta.position.y = 0.08; vuelta.castShadow = true;
+  g.add(tela, vuelta, pompon);
   g.scale.setScalar(0.6); g.position.set(0, alto - 0.04, z); cuerpo.add(g);
 }
-
 // rayas rojas y blancas en diagonal sobre la pintura: se calculan con la posición de cada punto dentro del coche (aCarro), así siguen de una pieza a otra
 export const CARAMELO = 0xfff1f1;
 function rayar(mat) {
@@ -873,7 +962,9 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
   for (const l of (M.escX || [-0.45, 0.45])) {
     const gr = new THREE.Group(); gr.position.set(l, M.ey, (M.escZ ?? -2.22) - 0.13); gr.visible = false;
     const capas = [mkCono(0.22, 3.7, [lcMedio, lc], 0.75, true), mkCono(0.14, 2.8, [lcClaro, lc], 0.75), mkCono(0.08, 1.8, [lcBoca, lcClaro], 0.95), mkCono(0.3, 1.6, [lc, lc], 0.2)];
-    if (llamaEstilo) {   // llamas de fidelidad: más grandes, con núcleo brillante y chispas que salen disparadas
+    const navidad = llamaEstilo === 'navidad';
+    if (navidad) { const rojo = new THREE.Color(0xff1420), verde = new THREE.Color(0x16e05a); capas.forEach((c) => cuerpo.remove(c)); capas.splice(0, 4, mkCono(0.085, 0.95, [lcBoca, verde], 0.8)); gr.userData.navidad = turboNavidad(gr); }
+    if (llamaEstilo && !navidad) {   // llamas de fidelidad: más grandes, con núcleo brillante y chispas que salen disparadas
       capas[2].material.opacity = 0.3; capas[1].material.opacity = 0.42; capas[0].material.opacity = 0.6; const extra = mkCono(0.17, llamaEstilo === 'arcoiris' ? 4.8 : 3.8, [lc, lc], 0.5); capas.push(extra); gr.add(extra);
       gr.userData.chispas = []; const nCh = llamaEstilo === 'arcoiris' ? 9 : 5;
       for (let j = 0; j < nCh; j++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), new THREE.MeshBasicMaterial({ color: llamaEstilo === 'arcoiris' ? 0xffffff : lcClaro, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.userData.fase = j / nCh; s.userData.dx = (Math.random() - 0.5) * 0.9; s.userData.dy = (Math.random() - 0.3) * 0.7; gr.add(s); gr.userData.chispas.push(s); }
@@ -903,7 +994,8 @@ export function crearCoche({ color = 0xffc21a, franja = 0x16161a, numero = '12',
       const ps = gr.userData.capas, f = 0.8 + Math.sin(t * 47 + i * 2.1) * 0.12 + Math.sin(t * 91 + i) * 0.1 + Math.random() * 0.08;
       ps.forEach((c, k) => { c.scale.set(1 + Math.sin(t * 60 + k * 1.7 + i) * 0.12, 1 + Math.cos(t * 73 + k) * 0.12, largo * f * (k === 3 ? 1 : 1)); c.rotation.z = t * (5 + k * 2); });
       gr.userData.chis.scale.setScalar(0.6 + Math.random() * 0.5);
-      if (llamaEstilo) {
+      if (gr.userData.navidad) { gr.scale.setScalar(1.3); gr.userData.chis.scale.multiplyScalar(0.8); gr.userData.chis.material.color.setRGB(0.8, 1, 0.82); gr.userData.navidad(t, largo); }
+      else if (llamaEstilo) {
         gr.scale.setScalar(llamaEstilo === 'arcoiris' ? 1.45 : 1.25); gr.userData.chis.material.color.copy(llamaEstilo === 'arcoiris' ? ps[0].material.color : lcClaro);
         if (llamaEstilo === 'arcoiris') ps.forEach((c, k2) => c.material.color.setHSL((t * 0.9 + k2 * 0.22 + i * 0.5) % 1, 1, 0.5));
         for (const s of gr.userData.chispas) { const u = (t * 2.6 + s.userData.fase) % 1; s.position.set(s.userData.dx * u, s.userData.dy * u, -u * 4.2 * largo); s.scale.setScalar(Math.max(0.05, 1.2 - u)); s.material.opacity = 0.95 * (1 - u); if (llamaEstilo === 'arcoiris') s.material.color.setHSL((t * 0.9 + s.userData.fase) % 1, 1, 0.65); }

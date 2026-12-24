@@ -182,3 +182,12 @@ body.vista-coche #pantalla{width:min(340px,44vw);box-sizing:border-box;overflow-
 /* punto rojo de aviso (mapas sin jugar, oferta del día sin mirar) */
 .pto.pt-d{min-width:11px;width:11px;height:11px;padding:0;top:3px;right:5px;border-radius:50%;box-shadow:0 0 0 2px rgba(10,12,24,.9),0 0 8px #ff3b3b}
 .mp-card{position:relative}.mp-card .pto.pt-d{top:6px;left:6px;right:auto}
+
+/* premios del recuento de regalos */
+.gf-yo{display:flex;align-items:baseline;justify-content:center;gap:10px;margin:8px 0 6px;color:#fff}.gf-yo b{font-size:40px;font-weight:900;font-style:italic;text-shadow:0 3px 0 #0008}.gf-yo small{font-size:14px;color:#c9d3e6;text-transform:uppercase;letter-spacing:.08em}
+.gf-barra{position:relative;width:min(560px,92%);height:16px;margin:0 auto;border-radius:9px;background:#0b1020cc;border:1px solid #ffffff33;overflow:hidden}.gf-barra i{display:block;height:100%;background:linear-gradient(90deg,#ff2a4d,#ffd23a,#2be86a)}.gf-barra u{position:absolute;top:0;bottom:0;width:2px;background:#fff8}
+.gf-escala{display:flex;justify-content:space-between;width:min(560px,92%);margin:2px auto 8px;font-size:12px;color:#c9d3e6}
+.gf-premios{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(640px,96%);margin:0 auto}
+.gf-premio{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 6px 10px;border-radius:14px;background:#10162ae6;border:2px solid #ffffff22;color:#fff;text-align:center}.gf-premio img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px}.gf-premio b{font-size:14px;line-height:1.15}.gf-premio span{font-size:13px;color:#ffd21a;font-weight:800}.gf-premio em{font-size:12px;font-style:normal;color:#c9d3e6}
+.gf-premio.gordo{border-color:#ffd24a;box-shadow:0 0 22px #ffd24a66}.gf-premio.ok{border-color:#2be86a}.gf-premio.ok em{color:#2be86a;font-weight:900}
+@media (max-height:500px){.gf-premio img{aspect-ratio:16/9}.gf-yo b{font-size:28px}.gf-yo{margin:2px 0 4px}.gf-barra{height:10px}}
