@@ -80,7 +80,7 @@ $('juego').appendChild(renderer.domElement);
 
 const LARGO = Number(Q.get('len')) || LARGO_DEF;
 const circuito = crearCircuitoDelDia(semilla, LARGO, Q.get('rule'));
-circuito.dia = Q.has('day') || (circuito.puerto && !Q.get('estilo'));
+circuito.dia = circuito.dia || Q.has('day') || (circuito.puerto && !Q.get('estilo'));
 circuito.estilo = (circuito.dia || ((circuito.regla.id === 'noche' || circuito.navidad) && !Q.get('estilo'))) ? '' : (['atardecer', 'lluvia', 'comic'].includes(Q.get('estilo')) ? Q.get('estilo') : (Q.get('estilo') === 'neon' ? '' : 'atardecer'));
 // perfil del jugador (monedas, tienda, garaje) e idioma
 const suspension = new Suspension();
@@ -486,6 +486,7 @@ let avisoT = 0;
 function avisar(txt, ms = 900) { const el = $('aviso'); el.textContent = txt; el.classList.add('on'); clearTimeout(avisoT); avisoT = setTimeout(() => el.classList.remove('on'), ms); }
 
 // ---------- cámara ----------
+let hundidosVistos = 0; setInterval(() => { const n = coche.hundidos || 0; if (n > hundidosVistos) avisar('SPLASH!  +3 s', 1500); hundidosVistos = n; }, 100);
 const camPos = new THREE.Vector3(), camMira = new THREE.Vector3(); let camInit = false, camRumbo = 0, tMenu = 0, menuAng = 0.75, menuAlt = 0, menuZoom = 1, arrastrando = false, ultArrastre = 0;
 // arrastrar para girar el coche (y rueda / pellizco para acercar) en el menú
 { const cv = renderer.domElement; let ult = null; const punt = new Map(); let dist0 = 0;
@@ -701,6 +702,7 @@ function frame(ahora) {
     for (const h of modelo.haces) h.visible = estado !== 'menu';
     modelo.animar(t, (estado !== 'menu' && coche.turbo > 0) || demoLlama(), dt);
     $('boostfx').classList.toggle('on', coche.turbo > 0); dibujarMapa(); }
+  if (mundo.animarAgua) mundo.animarAgua(estado === 'carrera' ? coche.tiempo : performance.now() / 1000);
   if (mundo.animarRegalos) mundo.animarRegalos(performance.now() / 1000, coche.cogidos);
   if (fxOn && NOCHE) { if (!composer) crearComposer(); if (NOCHE) bloom.strength = glow; composer.render(); } else renderer.render(scene, camera);
 

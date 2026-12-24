@@ -18,6 +18,8 @@ export function nuevoCoche(circuito) {
   };
 }
 
+// oleaje: cuánto sube o baja la línea del agua en la orilla (la misma fórmula dibuja el mar en world.js)
+export const olaEn = (t, s) => 1.4 * Math.sin(t * 1.6 + s * 0.07) + 0.35 * Math.sin(t * 2.9 + s * 0.19);
 // entrada: { gas:0..1, freno:0..1, giro:-1..1 (izq -, der +), mano:bool }
 export function pasoCoche(c, e, circuito, dt = DT) {
   let sup = SUPERFICIES[circuito.superficie];
@@ -38,11 +40,38 @@ export function pasoCoche(c, e, circuito, dt = DT) {
 
   if (c.bloqueado) { c.vx = c.vz = 0; c.omega = 0; ajustarAltura(c, circuito, fx, fz, rx, rz); return; }
   c.tiempo += dt;
+  if (c.cayendo) {   // se ha salido por fuera del puente: cae al mar y vuelve a la pista con 2 s de castigo
+    c.cayendo += dt; c.vy -= G * dt; c.y += c.vy * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.vx *= 0.99; c.vz *= 0.99; c.cabeceo -= dt * 0.9; c.derrape = 0; c.derrapando = false; c.turbo = 0;
+    if (c.y < circuito.aguaY - 0.8 || c.cayendo > 1.6) {
+      const p = c.vuelve; c.lat = 0; c.x = p.x; c.z = p.z; c.y = p.y; c.rumbo = p.rumbo; c.vx = c.vz = c.vf = c.vl = c.vy = 0; c.omega = 0; c.cabeceo = 0; c.cayendo = 0; c.tiempo += 2; c.hundidos = (c.hundidos || 0) + 1; c.gPrev = null;
+      ajustarAltura(c, circuito, Math.sin(c.rumbo), Math.cos(c.rumbo), Math.cos(c.rumbo), -Math.sin(c.rumbo));
+    }
+    return;
+  }
 
   // superficie efectiva
   let aLat = sup.aLat * R.aLat * TUNE.agarre, gripLat = sup.gripLat * R.grip, accel = TUNE.accel * sup.accel * R.accel + (boosting ? TUNE.turboAccel : 0), arrastreExtra = 0;
   if (c.aire) { aLat *= 0.1; gripLat *= 0.05; accel *= 0.15; }   // en el aire no hay agarre ni tracción
   if (fueraCarretera) { aLat *= 0.88; gripLat *= 0.88; accel *= 0.93; arrastreExtra = 1.2 + Math.abs(vf) * 0.03; }   // fuera de la carretera se pierde solo un poco (antes se frenaba casi en seco)
+
+  const ag = circuito.agua;
+  c.mojado = !!ag && !c.aire && info.s > ag.a && info.s < ag.b && Math.abs(info.lat) < 30;
+  if (c.mojado) arrastreExtra += 3 + Math.abs(vf) * 0.2;   // vadear el agua frena un poco
+
+  const pu = circuito.puente;   // fuera del puente no hay suelo: debajo está el mar
+  if (pu && !c.aire && info.p.rama === undefined && info.s > pu.a + 3 && info.s < pu.b - 3 && Math.abs(info.lat) > (info.p.w || ANCHO) + 1.7) { c.cayendo = dt; c.vy = 1.5; c.vuelve = { x: info.p.x, y: info.p.y, z: info.p.z, rumbo: info.p.rumbo }; return; }
+
+  const or = circuito.orilla;   // tramo de playa: arena, orilla que frena y, si el coche entero entra en el agua, vuelta a la pista con 3 s
+  if (or && info.s > or.a && info.s < or.b) {
+    const dentro = info.lat * or.lado, g = SUPERFICIES.gravel;
+    aLat = g.aLat * R.aLat * TUNE.agarre; gripLat = g.gripLat * R.grip;
+    const linea = or.agua + olaEn(c.tiempo, info.s);
+    if (!c.aire && dentro > linea + 2) {
+      c.x = info.p.x; c.z = info.p.z; c.rumbo = info.p.rumbo; c.vx = c.vz = 0; c.omega = 0; c.derrape = 0; c.tiempo += 3; c.hundidos = (c.hundidos || 0) + 1; c.gPrev = null;
+      ajustarAltura(c, circuito, Math.sin(c.rumbo), Math.cos(c.rumbo), Math.cos(c.rumbo), -Math.sin(c.rumbo)); return;
+    }
+    if (!c.aire && dentro > linea - 0.9) { c.mojado = true; arrastreExtra += 4 + Math.abs(vf) * 0.22; }
+  }
 
   // gas / freno / marcha atrás
   let ax = 0;

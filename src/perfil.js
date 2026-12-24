@@ -130,7 +130,7 @@ export class Perfil {
     const previo = d.dias[semilla] || { mejor: 0, n: 0 };
     const primeraDelDia = previo.n === 0, mejora = !primeraDelDia && tiempo < previo.mejor, esMejor = primeraDelDia || mejora;
     const nivelAntes = this.nivel;
-    if (semilla === 20261224) d.poseidos['gorro:papanoel'] = true;   // regalo de Nochebuena
+    if (semilla === 20261224 || semilla === 20261225) d.poseidos['gorro:papanoel'] = true;   // regalo de Nochebuena
     const r = { primeraDelDia, mejora, esMejor, lineas: [], monedas: 0, xp: 0, logros: [], subeNivel: false, racha: 0 };
     if (primeraDelDia) {
       if (s.ultimoDia === dia - 1) s.racha++; else if (s.ultimoDia !== dia) s.racha = 1;

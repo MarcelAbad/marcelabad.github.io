@@ -42,6 +42,19 @@ export function construirMundo(circuito, renderer) {
   if (DESIERTO) pal = EST === 'atardecer'
     ? { ...pal, a: 0xc98d52, b: 0xb06d3c, hoja: 0x8c9448, pino: [0x4f7a45, 0x446b3c, 0x5a8a4c], cielo: 0x2e4f9a, horiz: 0xffa866, mont: 0xa8453a, nieve: false, sol: 0xffb070 }
     : { ...pal, a: 0xd9a465, b: 0xc17c49, hoja: 0x8c9448, pino: [0x5a8a4a, 0x4f7c42, 0x66964f], cielo: 0x3f93e6, horiz: 0xf7e3c6, mont: 0xb85a3a, nieve: false, sol: 0xffe6b8 };
+  // costa (circuito.playa): arena, palmeras y el mar a un lado de la carretera
+  const PLAYA = !!circuito.playa;
+  if (PLAYA) pal = { ...pal, a: 0xf2dca4, b: 0xe2c483, pino: [0x2f9e4f, 0x278a45, 0x45bd62], hoja: 0x3fae55, cielo: 0x1c93e6, horiz: 0xcdf1fb, mont: 0x3f8f5a, nieve: false, sol: 0xfff3d0 };
+  const via = circuito.pts, hx = via[via.length - 1].x - via[0].x, hz = via[via.length - 1].z - via[0].z, hl = Math.hypot(hx, hz) || 1, nx = hz / hl, nz = -hx / hl, muestra = via.filter((_, i) => i % 3 === 0);
+  const aguaY = Math.min(...via.map((p) => p.y || 0)) - 1.4;
+  const mar = (x, z) => {   // 0 = tierra, 1 = mar: más allá de ~25 m por el lado de la playa
+    if (!PLAYA) return 0;
+    let mejor = 1e18, q = muestra[0]; for (const p of muestra) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < mejor) { mejor = d; q = p; } }
+    const k = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const pu = circuito.puente; if (pu && q.s > pu.a + 2 && q.s < pu.b - 2 && mejor < 45 * 45) return 1;
+    const o = circuito.orilla; let cerca = 0; if (o) { const dentro = ((x - q.x) * Math.cos(q.rumbo) - (z - q.z) * Math.sin(q.rumbo)) * o.lado - o.agua; cerca = k(dentro, 0.5, 4 + 14 * (1 - k(q.s, o.a - 4, o.a + 14) * (1 - k(q.s, o.b - 14, o.b + 4)))) * k(q.s, o.a - 45, o.a - 8) * (1 - k(q.s, o.b + 8, o.b + 45)); }
+    return Math.max(cerca, k(Math.sqrt(mejor), 17, 27) * k((x - q.x) * nx + (z - q.z) * nz, 2, 14));
+  };
   if (EST === 'comic') pal = { ...pal, a: 0x59d36b, b: 0x3fb85a, pino: [0x1f9b5a, 0x16824b, 0x25b068], hoja: 0xffc83d, cielo: 0x2aa8ff, horiz: 0xbfeaff, mont: 0xff8a5c, nieve: false, sol: 0xffffff };
   if (EST === 'lluvia') pal = { ...pal, a: 0x1f2a30, b: 0x182126, pino: [0x14262a, 0x0f1f24, 0x1a2e32], hoja: 0x1d3a36, cielo: 0x070b14, horiz: 0x2a3446, mont: 0x1a2030, nieve: false, sol: 0x8899bb };
   else if (NOCHE) {
@@ -54,9 +67,142 @@ export function construirMundo(circuito, renderer) {
   const SOLDIR = (EST === 'atardecer' ? new THREE.Vector3(-0.85, 0.3, 0.45) : new THREE.Vector3(-0.55, 0.78, 0.42)).normalize();
   const rnd = mulberry32(circuito.semilla * 13 + 1);
   const scene = new THREE.Scene();
+  const uAguaRio = { t: { value: 0 } };
   const horiz = col(pal.horiz);
   scene.fog = EST === 'lluvia' ? new THREE.Fog(horiz, 30, 480) : EST === 'atardecer' ? new THREE.Fog(horiz, 120, 1500) : NOCHE ? (circuito.regla?.id === 'noche' ? new THREE.Fog(horiz, 20, 190) : new THREE.Fog(horiz, 70, 1100)) : new THREE.Fog(horiz, 200, 2300);
 
+  if (!CLASICO && EST === 'atardecer') scene.fog = new THREE.Fog(horiz, 45, 1150);   // bruma de polvo: el fondo se separa del primer plano
+  BORDE.color.value.set(EST === 'atardecer' ? 0xffb066 : NOCHE ? 0x8fa8ff : 0xdcecff); BORDE.fuerza.value = CLASICO ? 0 : EST === 'atardecer' ? 1.15 : 0.6;
+
+  // el río de la costa nace tierra adentro, cruza la carretera por el vado y desemboca en el mar
+  const RIO = [];
+  if (circuito.agua && PLAYA) {
+    const sm = (circuito.agua.a + circuito.agua.b) / 2, p = circuito.pts.find((q) => q.s >= sm), lx = Math.cos(p.rumbo), lz = -Math.sin(p.rumbo), ax = Math.sin(p.rumbo), az = Math.cos(p.rumbo);
+    const sg = lx * nx + lz * nz >= 0 ? 1 : -1, en = (l) => { const w = 9 * Math.sin(l * 0.055) * smooth(10, 30, Math.abs(l)); return [p.x + lx * l * sg + ax * w, p.z + lz * l * sg + az * w]; };
+    let boca = 14; while (boca < 130 && mar(...en(boca)) < 0.25) boca += 2;   // la orilla
+    const yr = p.y + 0.24;
+    for (let l = -90; l <= boca + 24; l += 2) {
+      const [x, z] = en(l), ancho = l < 0 ? 9 - 5 * smooth(12, 80, -l) : 8 + 5 * smooth(boca - 8, boca + 14, l);
+      RIO.push({ x, z, l, ancho, y: l <= 10 ? yr : yr + (aguaY + 0.06 - yr) * smooth(8, boca, l), alfa: (1 - smooth(boca + 4, boca + 24, l)) * smooth(-90, -70, l), costa: 1 - smooth(boca * 0.55, boca + 2, l) });
+    }
+  }
+  const enRio = (x, z) => { let mejor = 99, y = 0; for (const q of RIO) { const d = Math.hypot(x - q.x, z - q.z) - q.ancho; if (d < mejor) { mejor = d; y = q.y; } } return { d: mejor, y }; };
+  if (RIO.length) {
+    const pos = [], borde = [], alfa = [], costa = [], cr = [-1, -0.7, 0, 0.7, 1];
+    const pt = (i, k) => { const q = RIO[i], a = RIO[Math.max(0, i - 1)], b = RIO[Math.min(RIO.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, m = Math.hypot(dx, dz) || 1; return [q.x - dz / m * q.ancho * cr[k], q.y, q.z + dx / m * q.ancho * cr[k]]; };
+    for (let i = 0; i < RIO.length - 1; i++) for (let k = 0; k < cr.length - 1; k++) {
+      const v = [[i, k], [i, k + 1], [i + 1, k], [i + 1, k + 1]];
+      for (const n of [0, 1, 2, 1, 3, 2]) { const [a, b] = v[n]; pos.push(...pt(a, b)); borde.push(Math.abs(cr[b])); alfa.push(RIO[a].alfa); costa.push(RIO[a].costa); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aBorde', new THREE.Float32BufferAttribute(borde, 1)); g.setAttribute('aAlfa', new THREE.Float32BufferAttribute(alfa, 1)); g.setAttribute('aCosta', new THREE.Float32BufferAttribute(costa, 1));
+    const rio = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uAguaRio, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7,
+      vertexShader: 'attribute float aBorde; attribute float aAlfa; attribute float aCosta; varying float vC; varying float vB; varying float vA; varying vec3 w; void main() { vB = aBorde; vA = aAlfa; vC = aCosta; vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+      // mismo oleaje y colores que el mar abierto, para que en la desembocadura no se note dónde acaba uno y empieza otro
+      fragmentShader: 'uniform float t; varying float vC; varying float vB; varying float vA; varying vec3 w; void main() { float d = distance(w, cameraPosition); float ola = sin(w.x * 0.21 + sin(w.z * 0.09 + t * 0.7) * 2.0 + t * 1.1) * sin(w.z * 0.17 - t * 0.9 + sin(w.x * 0.11) * 1.5); vec3 c = mix(vec3(0.02, 0.55, 0.72), vec3(0.12, 0.74, 0.80), 0.5 + 0.5 * ola); c = mix(c, vec3(0.92, 1.0, 1.0), smoothstep(0.82, 0.98, ola) * 0.7 * (1.0 - smoothstep(60.0, 260.0, d))); c = mix(c, vec3(0.55, 0.93, 0.88), smoothstep(0.55, 0.92, vB) * vC); float espuma = smoothstep(0.82, 0.93, vB + 0.05 * sin(w.x * 1.3 + w.z * 1.1 + t * 3.0)) * vC; c = mix(c, vec3(1.0), espuma); gl_FragColor = vec4(c, 0.95 * vA * (1.0 - smoothstep(0.93, 1.0, vB))); }' }));
+    rio.frustumCulled = false; rio.renderOrder = 1; scene.add(rio);
+  }
+  if (circuito.agua && !RIO.length) {   // el vado sin playa: un canal que cruza la carretera
+    const tramo = circuito.pts.filter((p) => p.s >= circuito.agua.a && p.s <= circuito.agua.b), pos = [], cols = [];
+    const lats = [-16, -9, -5, 0, 5, 9, 16, 26, 36];
+    const punto = (p, l) => [p.x + Math.cos(p.rumbo) * l, p.y + 0.24, p.z - Math.sin(p.rumbo) * l];
+    for (let i = 0; i < tramo.length - 1; i++) for (let k = 0; k < lats.length - 1; k++) {
+      const q = [punto(tramo[i], lats[k]), punto(tramo[i], lats[k + 1]), punto(tramo[i + 1], lats[k]), punto(tramo[i + 1], lats[k + 1])];
+      const orilla = i === 0 || i === tramo.length - 2, c = new THREE.Color(orilla ? 0xd8fbff : (i + k) % 3 ? 0x0b8fb8 : 0x12a3c6);
+      for (const n of [0, 1, 2, 1, 3, 2]) { pos.push(...q[n]); cols.push(c.r, c.g, c.b); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
+    const rio = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xfff1c0, shininess: 70, transparent: true, opacity: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6 }));
+    rio.renderOrder = 1; scene.add(rio);
+  }
+  const uAgua = { t: { value: 0 }, W: { value: circuito.orilla ? circuito.orilla.agua : 0 }, a: { value: circuito.orilla ? circuito.orilla.a : 0 }, b: { value: circuito.orilla ? circuito.orilla.b : 0 } };
+  if (circuito.playa) {   // playa con oleaje de verdad y puente de madera sobre el mar
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const x2 = cv.getContext('2d'); x2.fillStyle = '#ecd49c'; x2.fillRect(0, 0, 256, 256);
+    let sem = 7; const az = () => (sem = (sem * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 5200; i++) { x2.fillStyle = ['#e2c486', '#f6e4b4', '#d9b977', '#fff0c8'][Math.floor(az() * 4)]; x2.fillRect(az() * 256, az() * 256, 1 + az() * 2.5, 1 + az() * 2.5); }
+    const arena = new THREE.CanvasTexture(cv); arena.colorSpace = THREE.SRGBColorSpace; arena.wrapS = arena.wrapT = THREE.RepeatWrapping;
+    const malla = (pos, extra, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); for (const [n, v, k] of extra) g.setAttribute(n, new THREE.Float32BufferAttribute(v, k)); g.computeVertexNormals(); if (g.attributes.normal.getY(0) < 0) { const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, -nn.getX(i), -nn.getY(i), -nn.getZ(i)); } const m = new THREE.Mesh(g, mat); m.frustumCulled = false; scene.add(m); return m; };
+    const lado = (p, l, y) => [p.x + Math.cos(p.rumbo) * l, p.y + y, p.z - Math.sin(p.rumbo) * l];
+    const o = circuito.orilla;
+    if (o) {
+      const tramo = circuito.pts.filter((p) => p.s >= o.a && p.s <= o.b), W = o.agua;
+      {   // arena: textura de granos y rodadas suaves
+        const FA = 18, largo = circuito.pts.filter((p) => p.s >= o.a - FA && p.s <= o.b + FA), fun = [];
+        const pos = [], uv = [], cols = [], lats = [-(ANCHO + 2.2), -2.6, -1.9, -1.2, 1.2, 1.9, 2.6, W - 1.4, W + 2.4], tono = [1, 1, 0.84, 1, 1, 0.84, 1, 0.97, 0.7];
+        for (let i = 0; i < largo.length - 1; i++) for (let k = 0; k < lats.length - 1; k++) {
+          const v = [[i, k], [i, k + 1], [i + 1, k], [i + 1, k + 1]];
+          for (const n of [0, 1, 2, 1, 3, 2]) { const [a, b] = v[n], p = largo[a]; fun.push(b === 0 ? 0 : smooth(o.a - FA, o.a + 8, p.s) * (1 - smooth(o.b - 8, o.b + FA, p.s))); pos.push(...lado(p, lats[b] * o.lado, b === lats.length - 1 ? 0.05 : 0.19)); uv.push(lats[b] / 6, p.s / 6); cols.push(tono[b], tono[b] * 0.99, tono[b] * 0.96); }
+        }
+        const mArena = new THREE.MeshLambertMaterial({ map: arena, vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5 });
+        mArena.onBeforeCompile = (sh) => {   // los extremos no acaban en línea recta: la arena se va deshaciendo en lenguas sobre el asfalto
+          sh.vertexShader = 'attribute float aFun; varying float vFun; varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFun = aFun; vW = position;');
+          sh.fragmentShader = 'varying float vFun; varying vec3 vW;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  float grano = fract(sin(dot(floor(vW.xz * 7.0), vec2(12.9898, 78.233))) * 43758.5453);\n  float vetas = 0.5 * sin(vW.x * 1.1 + sin(vW.z * 0.7) * 2.0) * sin(vW.z * 0.9 + sin(vW.x * 0.5) * 2.0);\n  diffuseColor.a *= smoothstep(0.0, 1.0, vFun * 1.3 - 0.15 + (grano - 0.5) * 0.55 * (1.0 - vFun * vFun) + vetas * 0.35 * vFun * (1.0 - vFun));');
+        };
+        const m = malla(pos, [['uv', uv, 2], ['color', cols, 3], ['aFun', fun, 1]], mArena); m.receiveShadow = true;
+      }
+      {   // sombrillas, toallas y tablas de surf en el lado de tierra
+        const colores = [0xff4d5e, 0xffc52e, 0x2f8cff, 0x19c37d, 0xff7ad0];
+        for (let s = o.a + 8, n = 0; s < o.b - 6; s += 13, n++) {
+          const p = tramo.find((q) => q.s >= s), g = new THREE.Group(), c = colores[n % 5];
+          const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })); palo.position.y = 1.2; g.add(palo);
+          for (let k = 0; k < 8; k++) { const gajo = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.6, 3, 1, true, k * Math.PI / 4, Math.PI / 4), new THREE.MeshLambertMaterial({ color: k % 2 ? 0xffffff : c, side: THREE.DoubleSide })); gajo.position.y = 2.5; g.add(gajo); }
+          const toalla = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 2), new THREE.MeshLambertMaterial({ color: colores[(n + 2) % 5] })); toalla.position.set(1.5, 0.05, 0.4); g.add(toalla);
+          if (n % 2) { const tabla = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshLambertMaterial({ color: colores[(n + 3) % 5] })); tabla.scale.set(0.55, 2.3, 0.14); tabla.position.set(-1.6, 1, -0.6); tabla.rotation.z = 0.12; g.add(tabla); }
+          const l = -(ANCHO + 4.2 + (n % 3) * 1.6) * o.lado, q = lado(p, l, 0); g.position.set(q[0], circuito.alturaTerreno(q[0], q[2]), q[2]); g.rotation.y = p.rumbo + n; g.rotation.z = 0.06 * (n % 3 - 1); scene.add(g);
+        }
+      }
+      {   // el mar de la orilla: la línea del agua avanza y retrocede (misma fórmula que la física, olaEn)
+        const offs = [-1.6, 0, 0.5, 1.4, 2.6, 4.2, 6.5, 9.5, 14, 22, 34, 52], pos = [], dir = [], off = [], esse = [];
+        const ola = circuito.pts.filter((p) => p.s >= o.a - 26 && p.s <= o.b + 26);
+        for (let i = 0; i < ola.length - 1; i++) for (let k = 0; k < offs.length - 1; k++) {
+          const v = [[i, k], [i, k + 1], [i + 1, k], [i + 1, k + 1]];
+          for (const n of [0, 1, 2, 1, 3, 2]) { const [a, b] = v[n], p = ola[a]; pos.push(p.x, p.y + 0.23, p.z); dir.push(Math.cos(p.rumbo) * o.lado, b === offs.length - 1 ? aguaY + 0.02 - p.y - 0.23 : 0, -Math.sin(p.rumbo) * o.lado); off.push(offs[b]); esse.push(p.s); }
+        }
+        const fin = tramo.length, mat = new THREE.ShaderMaterial({ uniforms: uAgua, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8,
+          vertexShader: `attribute vec3 aDir; attribute float aOff; attribute float aS; uniform float t; uniform float W; varying float vOff; varying float vS;
+            void main() { float ola = 1.4 * sin(t * 1.6 + aS * 0.07) + 0.35 * sin(t * 2.9 + aS * 0.19); float l = W + ola + aOff;
+              vec3 p = position + vec3(aDir.x * l, aDir.y, aDir.z * l);
+              p.y += smoothstep(0.0, 1.0, aOff) * (0.05 + 0.09 * sin(aOff * 1.3 + t * 2.4 + aS * 0.25)) * (1.0 - smoothstep(14.0, 30.0, aOff));
+              vOff = aOff; vS = aS; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+          fragmentShader: `uniform float t; uniform float a; uniform float b; varying float vOff; varying float vS;
+            void main() {
+              float borde = smoothstep(a - 26.0, a + 10.0, vS) * (1.0 - smoothstep(b - 10.0, b + 26.0, vS));
+              if (vOff < 0.0) { gl_FragColor = vec4(0.45, 0.32, 0.16, 0.45 * smoothstep(-1.6, -0.2, vOff) * borde); return; }
+              vec3 c = mix(vec3(0.55, 0.93, 0.88), vec3(0.04, 0.68, 0.76), smoothstep(0.2, 5.0, vOff)); c = mix(c, vec3(0.0, 0.42, 0.66), smoothstep(5.0, 24.0, vOff));
+              float rizo = sin(vS * 0.31 + sin(vOff * 0.7 + t) * 2.0) * 0.9;
+              float espuma = 1.0 - smoothstep(0.25, 0.9 + 0.3 * sin(vS * 1.3 + t * 3.0), vOff);
+              float cresta = smoothstep(0.86, 1.0, sin(vOff * 1.05 + t * 2.2 + rizo)) * (1.0 - smoothstep(4.0, 17.0, vOff));
+              float brillo = step(0.985, sin(vS * 2.1 + t * 1.7) * sin(vOff * 2.7 - t * 2.3)) * 0.8;
+              c = mix(c, vec3(1.0), clamp(espuma + cresta * 0.85 + brillo, 0.0, 1.0));
+              gl_FragColor = vec4(c, mix(0.72, 0.97, smoothstep(0.0, 4.0, vOff)) * borde * (1.0 - smoothstep(24.0, 50.0, vOff)));
+            }` });
+        malla(pos, [['aDir', dir, 3], ['aOff', off, 1], ['aS', esse, 1]], mat);
+      }
+    }
+    const pu = circuito.puente;
+    if (pu) {   // puente de madera: tablones, barandillas y pilotes hasta el agua
+      const tramo = circuito.pts.filter((p) => p.s >= pu.a && p.s <= pu.b), A = ANCHO + 1.4, pos = [], cols = [], c = new THREE.Color();
+      for (let i = 0; i < tramo.length - 1; i++) {
+        const p = tramo[i], q = tramo[i + 1];
+        for (const [u0, u1] of [[0, 0.46], [0.5, 0.96]]) {
+          const mezcla = (u, l, y) => { const P = lado(p, l, y), Q = lado(q, l, y); return [P[0] + (Q[0] - P[0]) * u, P[1] + (Q[1] - P[1]) * u, P[2] + (Q[2] - P[2]) * u]; };
+          c.set([0xa9764a, 0x94653e, 0xb98658, 0x845935][(i * 2 + (u0 ? 1 : 0)) * 7 % 4]);
+          const v = [mezcla(u0, -A, 0.21), mezcla(u0, A, 0.21), mezcla(u1, -A, 0.21), mezcla(u1, A, 0.21)];
+          for (const n of [0, 1, 2, 1, 3, 2]) { pos.push(...v[n]); cols.push(c.r, c.g, c.b); }
+        }
+        for (const l of [-A, A]) { const v = [lado(p, l, 0.21), lado(p, l, -0.55), lado(q, l, 0.21), lado(q, l, -0.55)]; c.set(0x6a4528); for (const n of [0, 1, 2, 1, 3, 2]) { pos.push(...v[n]); cols.push(c.r, c.g, c.b); } }
+      }
+      const tabl = malla(pos, [['color', cols, 3]], new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6 })); tabl.receiveShadow = true;
+      const madera = new THREE.MeshLambertMaterial({ color: 0x7a5030 }), claro = new THREE.MeshLambertMaterial({ color: 0xd9b07a });
+      const barra = (a, b, r, mat) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 6), mat); m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); m.castShadow = true; scene.add(m); };
+      for (const l of [-A + 0.15, A - 0.15]) for (let i = 0; i < tramo.length - 1; i += 2) {
+        const p = tramo[i], q = tramo[Math.min(tramo.length - 1, i + 2)];
+        barra(lado(p, l, 0.2), lado(p, l, 1.35), 0.13, madera);
+        barra(lado(p, l, 1.3), lado(q, l, 1.3), 0.1, claro); barra(lado(p, l, 0.75), lado(q, l, 0.75), 0.06, claro);
+        if (i % 4 === 0) barra(lado(p, l, -0.4), [lado(p, l, 0)[0], aguaY - 2, lado(p, l, 0)[2]], 0.3, madera);
+      }
+      for (const p of [tramo[0], tramo[tramo.length - 1]]) { for (const l of [-A, A]) barra(lado(p, l, 0), lado(p, l, 4.6), 0.28, madera); barra(lado(p, -A, 4.5), lado(p, A, 4.5), 0.2, claro); }
+    }
+  }
   // ---------- cielo (degradado) ----------
   const cielo = new THREE.Mesh(
     new THREE.SphereGeometry(1800, 24, 16),
@@ -76,9 +222,6 @@ export function construirMundo(circuito, renderer) {
     cielo.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2.2, sizeAttenuation: false, fog: false, depthWrite: false, transparent: true, opacity: 0.85 })));
   }
 
-  if (!CLASICO && EST === 'atardecer') scene.fog = new THREE.Fog(horiz, 45, 1150);   // bruma de polvo: el fondo se separa del primer plano
-  BORDE.color.value.set(EST === 'atardecer' ? 0xffb066 : NOCHE ? 0x8fa8ff : 0xdcecff); BORDE.fuerza.value = CLASICO ? 0 : EST === 'atardecer' ? 1.15 : 0.6;
-
   // ---------- luces ----------
   scene.add(NOCHE ? new THREE.HemisphereLight(0x7f8fe0, 0x24383c, circuito.regla?.id === 'noche' ? 0.18 : 1.7) : new THREE.HemisphereLight(col(pal.cielo).lerp(col(0xffffff), 0.6), col(pal.a).lerp(col(0xffffff), 0.25), 2.6));
   const sol = new THREE.DirectionalLight(col(pal.sol), NOCHE ? (circuito.regla?.id === 'noche' ? 0.12 : 1.6) : EST === 'atardecer' ? 3.0 : 3.4);
@@ -95,6 +238,7 @@ export function construirMundo(circuito, renderer) {
   const cA = col(pal.a), cB = col(pal.b), cTierra = col(circuito.superficie === 'gravel' ? 0x8a7350 : 0x6f6a55), cRoca = col(DESIERTO ? 0xa4573a : 0x7d776c), tmp = new THREE.Color();
   const NIEVE = NV;   // día de hielo: carretera y caminos de tierra casi cubiertos de nieve
   if (NIEVE) cTierra.set(NOCHE ? 0x8f9fb5 : 0xe6eef6);
+  if (PLAYA) cTierra.set(0xcdb27c);
   if (NOCHE) { cTierra.multiplyScalar(0.5); cRoca.multiplyScalar(0.5); }
   for (let gz = 0; gz < alto; gz++) {
     for (let gx = 0; gx < ancho; gx++) {
@@ -114,6 +258,14 @@ export function construirMundo(circuito, renderer) {
       const az = (gz < alto - 1 ? alt[idx + ancho] : alt[idx]) - (gz > 0 ? alt[idx - ancho] : alt[idx]);
       const pend = Math.hypot(ax, az) / (2 * CELDA);
       tmp.lerp(cRoca, smooth(0.55, 1.1, pend) * 0.8);
+      if (PLAYA) {
+        const m = mar(wx, wz);
+        if (m > 0) { const y = pos[idx * 3 + 1] + (aguaY - 3 - pos[idx * 3 + 1]) * m; pos[idx * 3 + 1] = y; if (y < aguaY + 1.3) tmp.set(y < aguaY + 0.5 ? 0xffffff : 0xc7a86c); }
+      }
+      if (RIO.length && c.d > ANCHO + 1.5) {   // el cauce: el terreno baja bajo el agua y la orilla queda de arena mojada
+        const r = enRio(wx, wz);
+        if (r.d < 7) { const k = 1 - smooth(1, 7, r.d); pos[idx * 3 + 1] = Math.min(pos[idx * 3 + 1], pos[idx * 3 + 1] + (r.y - 0.9 - pos[idx * 3 + 1]) * k); tmp.lerp(col(0xc7a86c), k); }
+      }
       colv[idx * 3] = tmp.r; colv[idx * 3 + 1] = tmp.g; colv[idx * 3 + 2] = tmp.b;
     }
   }
@@ -152,10 +304,14 @@ export function construirMundo(circuito, renderer) {
   terreno.receiveShadow = true;
   scene.add(terreno);
 
+  const uMar = { t: { value: 0 } };
   // suelo lejano que tapa el vacío fuera del terreno
   const lejos = new THREE.Mesh(new THREE.CircleGeometry(2400, 48), new THREE.MeshLambertMaterial({ color: col(pal.b) }));
   lejos.rotation.x = -Math.PI / 2; lejos.position.set((circuito.minX + circuito.maxX) / 2, circuito.nivelFondo, (circuito.minZ + circuito.maxZ) / 2);
   scene.add(lejos);
+  if (PLAYA) { lejos.material = new THREE.ShaderMaterial({ uniforms: uMar,
+    vertexShader: 'varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: 'uniform float t; varying vec3 w; void main() { float d = distance(w, cameraPosition); float ola = sin(w.x * 0.21 + sin(w.z * 0.09 + t * 0.7) * 2.0 + t * 1.1) * sin(w.z * 0.17 - t * 0.9 + sin(w.x * 0.11) * 1.5); vec3 c = mix(vec3(0.02, 0.55, 0.72), vec3(0.12, 0.74, 0.80), 0.5 + 0.5 * ola); c = mix(c, vec3(0.92, 1.0, 1.0), smoothstep(0.82, 0.98, ola) * 0.7 * (1.0 - smoothstep(60.0, 260.0, d))); c = mix(c, vec3(0.62, 0.88, 0.95), smoothstep(200.0, 1600.0, d)); gl_FragColor = vec4(c, 1.0); }' }); lejos.position.y = aguaY; }
 
   // ---------- montañas del horizonte ----------
   {
@@ -170,6 +326,7 @@ export function construirMundo(circuito, renderer) {
       };
       for (let i = 0; i < N; i++) {
         const a1 = ((i + desfase) / N) * Math.PI * 2, a2 = ((i + 1 + desfase) / N) * Math.PI * 2, m = ((i + 0.5 + desfase + (rnd() - 0.5) * 0.35) / N) * Math.PI * 2;
+        if (PLAYA && Math.cos(m) * nx + Math.sin(m) * nz > -0.15) continue;   // por el lado del mar, horizonte limpio
         const hm = alturaMont(i);
         const P = (a, r, y) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
         const tri = [P(a1 - 0.02, R, -30), P(a2 + 0.02, R, -30), P(m, R - 30, hm)];
@@ -220,9 +377,15 @@ export function construirMundo(circuito, renderer) {
     const perfilBase = [[-ARC, 0.07 + dy, 0], [-R, 0.12 + dy, 0.12], [R, 0.12 + dy, 0.88], [ARC, 0.07 + dy, 1]];
     for (let i = 0; i < n; i++) {
       const p = pts[i]; const rx = Math.cos(p.rumbo), rz = -Math.sin(p.rumbo);
-      const R2 = p.w || R, A2 = R2 + (ARC - R), perfil = p.w ? [[-A2, 0.07 + dy, 0], [-R2, 0.12 + dy, 0.12], [R2, 0.12 + dy, 0.88], [A2, 0.07 + dy, 1]] : perfilBase;
-      for (const [o, dyy, u] of perfil) { pos2.push(p.x + rx * o, p.y + dyy, p.z + rz * o); uv.push(u, vPor(p) / 9); }
-      if (i < n - 1) { const a = i * 4; for (let k = 0; k < 3; k++) idx2.push(a + k, a + k + 4, a + k + 1, a + k + 1, a + k + 4, a + k + 5); }
+      const R2 = p.w || R, A2 = R2 + (ARC - R), perfil0 = p.w ? [[-A2, 0.07 + dy, 0], [-R2, 0.12 + dy, 0.12], [R2, 0.12 + dy, 0.88], [A2, 0.07 + dy, 1]] : perfilBase;
+      // atajos: perfil con más cortes, y lo que cae encima de la carretera principal queda por debajo del asfalto
+      const atajo = pts !== circuito.pts && circuito.ramas.some((r) => r.pts === pts), perfil = atajo ? [0, 1, 2].flatMap((s) => [0, 1, 2, 3].map((t) => perfil0[s].map((v, c) => v + (perfil0[s + 1][c] - v) * t / 4))).concat([perfil0[3]]) : perfil0, K = perfil.length;
+      for (const [o, dyy, u] of perfil) {
+        const x = p.x + rx * o, z = p.z + rz * o; let y = p.y + dyy;
+        if (atajo) for (const q of circuito.pts) { const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz < ((q.w || ANCHO) + 0.9) ** 2) { y = Math.min(y, q.y + 0.02); break; } }
+        pos2.push(x, y, z); uv.push(u, vPor(p) / 9);
+      }
+      if (i < n - 1) { const a = i * K; for (let k = 0; k < K - 1; k++) idx2.push(a + k, a + k + K, a + k + 1, a + k + 1, a + k + K, a + k + K + 1); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos2, 3));
@@ -261,7 +424,18 @@ export function construirMundo(circuito, renderer) {
     return mergeGeometries(piezas.map(g => g.toNonIndexed()));
   })();
   const matArbol = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const pinos = circuito.arboles.filter(a => a.r < 0.78), hojas = circuito.arboles.filter(a => a.r >= 0.78);
+  const enTierra = PLAYA ? circuito.arboles.filter(a => mar(a.x, a.z) < 0.1) : circuito.arboles;
+  const pinos = enTierra.filter(a => a.r < 0.78), hojas = enTierra.filter(a => a.r >= 0.78);
+  const palmera = (alto, lado) => {
+    const piezas = []; let x = 0;
+    for (let i = 0; i < 6; i++) { const t = new THREE.CylinderGeometry(0.15, 0.2, alto / 6 + 0.06, 6); x = lado * Math.pow((i + 0.5) / 6, 2) * 1.1; t.rotateZ(-lado * i * 0.07); t.translate(x, alto * (i + 0.5) / 6, 0); pintar(t, i % 2 ? 0x9a6f45 : 0x86603b); piezas.push(t); }
+    for (let h = 0; h < 8; h++) {
+      const ang = h * 0.785 + (h % 2) * 0.25;
+      for (let k = 0; k < 3; k++) { const c = new THREE.ConeGeometry(0.46 - k * 0.11, 1.25, 4); c.rotateZ(-Math.PI / 2); c.scale(1, 0.14, 1); c.rotateZ(0.42 - k * 0.55); c.translate(0.55 + k * 1.0, alto + 0.2 - k * k * 0.2, 0); c.rotateY(ang); c.translate(x, 0, 0); pintar(c, pal.pino[(h + k) % 3]); piezas.push(c); }
+    }
+    for (let k = 0; k < 3; k++) { const n = new THREE.IcosahedronGeometry(0.2, 0); n.translate(x + Math.cos(k * 2.1) * 0.24, alto - 0.12, Math.sin(k * 2.1) * 0.24); pintar(n, 0x7a5228); piezas.push(n); }
+    return mergeGeometries(piezas.map(g => g.toNonIndexed()));
+  };
   const instanciar = (geo, lista, escala) => {
     const m = new THREE.InstancedMesh(geo, matArbol, Math.max(1, lista.length));
     const mt = new THREE.Matrix4(), qq = new THREE.Quaternion(), e = new THREE.Vector3(), pp = new THREE.Vector3(), cc = new THREE.Color();
@@ -280,9 +454,10 @@ export function construirMundo(circuito, renderer) {
   const pinoBajo = mergeGeometries([[1.8, 2.6, 1.9, 0], [1.2, 2.2, 4.1, 1]].map(([r, h, y, i]) => { const c = new THREE.ConeGeometry(r, h, 6); c.translate(0, y, 0); pintar(c, pal.pino[i]); return c.toNonIndexed(); }).concat([(() => { const t = new THREE.CylinderGeometry(0.2, 0.24, 1.2, 4); t.translate(0, 0.6, 0); pintar(t, 0x5b4030); return t.toNonIndexed(); })()]));
   const hojaBaja = mergeGeometries([(() => { const t = new THREE.CylinderGeometry(0.25, 0.3, 2.2, 4); t.translate(0, 1.1, 0); pintar(t, 0x6a4a34); return t.toNonIndexed(); })(), (() => { const c = new THREE.IcosahedronGeometry(2.1, 0); c.scale(1, 0.9, 1); c.translate(0, 3.7, 0); pintar(c, pal.hoja); return c; })()]);
   const sagu = DESIERTO ? geoSaguaro() : null, seco = DESIERTO ? geoArbolSeco(pal.hoja) : null;
-  const juegos = DESIERTO ? [[sagu, sagu, sagu, pinos, 1.0], [seco, seco, seco, hojas, 1.0]] : [[pinoGeo, pinoAlto, pinoBajo, pinos, 1.25], [hojaGeo, hojaAlta, hojaBaja, hojas, 1.1]];
+  const p1 = PLAYA ? palmera(5.6, 1) : null, p2 = PLAYA ? palmera(3.9, -1) : null;
+  const juegos = PLAYA ? [[p1, p1, p1, pinos, 1.0], [p2, p2, p2, hojas, 1.0]] : DESIERTO ? [[sagu, sagu, sagu, pinos, 1.0], [seco, seco, seco, hojas, 1.0]] : [[pinoGeo, pinoAlto, pinoBajo, pinos, 1.25], [hojaGeo, hojaAlta, hojaBaja, hojas, 1.1]];
   for (const [geoLejos, geoCerca, geoMuyLejos, lista, esc] of juegos) {
-    if (DESIERTO) { const mm = instanciar(geoCerca, lista, esc); mm.userData.lod = 'cerca'; continue; }
+    if (DESIERTO || PLAYA) { const mm = instanciar(geoCerca, lista, esc); mm.userData.lod = 'cerca'; continue; }
     const muyLejos = instanciar(geoMuyLejos, lista, esc); muyLejos.castShadow = false; muyLejos.userData.lod = 'lejano';
     const lejos = instanciar(geoLejos, lista, esc); lejos.castShadow = false; lejos.userData.lod = 'lejos';
     const cerca = instanciar(geoCerca, lista, esc); cerca.userData.lod = 'cerca';
@@ -294,6 +469,7 @@ export function construirMundo(circuito, renderer) {
     const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: DESIERTO ? 0xffffff : 0x8c877d, flatShading: true }), Math.max(1, circuito.rocas.length));
     const mt = new THREE.Matrix4(), qq = new THREE.Quaternion(), e = new THREE.Vector3(), pp = new THREE.Vector3(), cc = new THREE.Color();
     circuito.rocas.forEach((r, i) => {
+      if (PLAYA && mar(r.x, r.z) > 0.1) { m.setMatrixAt(i, mt.makeScale(0, 0, 0)); return; }
       qq.setFromEuler(new THREE.Euler(r.r * 0.3, r.r, r.r * 0.2));
       if (DESIERTO) e.set(r.e * 1.1, r.e * (1.1 + (r.r * 5 % 1) * 1.1), r.e * 1.0); else e.set(r.e * 1.3, r.e * 0.85, r.e * 1.1);
       pp.set(r.x, r.y + r.e * 0.25, r.z);
@@ -318,6 +494,7 @@ export function construirMundo(circuito, renderer) {
         const off = o + (rv() - 0.5) * 2.4, along = (rv() - 0.5) * 2.6;
         const px = p.x + rx * lado * off + Math.sin(p.rumbo) * along, pz = p.z + rz * lado * off + Math.cos(p.rumbo) * along;
         if (circuito.cercano(px, pz).d < ANCHO + 1.9) continue;
+        if (PLAYA && (mar(px, pz) > 0.05 || enRio(px, pz).d < 3 || rv() < 0.6)) continue;
         const parche = circuito.noise(px / 15 + 3, pz / 15 + 8), bosque = circuito.noise(px / 90 + 11, pz / 90 + 5);
         const f = 1 - smooth(14, 46, off), y = circuito.alturaTerreno(px, pz);
         const ang = rv() * 6.2832;
@@ -470,7 +647,7 @@ export function construirMundo(circuito, renderer) {
       const grupos = [];
       const ponerGrupo = (p, sg, n) => { for (let k = 0; k < n; k++) grupos.push({ p, sg, d: ANCHO + 4.5 + rr() * 3.5, off: (rr() - 0.5) * 7, r: rr() }); };
       for (let i = 6; i < N - 6; i += 2) { const p = pts[i]; if (Math.abs(p.k) > 1 / 90 && rr() < 0.05 && !(circuito.puerto && circuito.enRama(p.x, p.z, 26))) ponerGrupo(p, lado(p, p.k), 4 + Math.floor(rr() * 5)); }
-      for (const s of [16, ...circuito.checks, circuito.largo - 8]) { const p = pts[Math.round(s / circuito.paso) + 1]; ponerGrupo(p, 1, 7); ponerGrupo(p, -1, 6); }
+      for (const s of [16, ...circuito.checks, circuito.largo - 8]) { const p = pts[Math.round(s / circuito.paso) + 1]; if (!(circuito.puente && s > circuito.puente.a - 12 && s < circuito.puente.b + 12)) { ponerGrupo(p, 1, 7); ponerGrupo(p, -1, 6); } }
       const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, grupos.length));
       const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), cc = new THREE.Color(), eu = new THREE.Euler();
       const ropa = [0xe63946, 0x1d8fe0, 0xffc233, 0x2ec27e, 0xff7a1a, 0xf2f2f2, 0x8b5cf6];
@@ -639,8 +816,9 @@ export function construirMundo(circuito, renderer) {
   if (circuito.navidad) decorarNavidad(scene, circuito);
   const trozos = trocear(scene);
   const cajas = circuito.regalos ? crearRegalos(scene, circuito) : null, trineos = circuito.navidad ? volarTrineos(scene, circuito) : null;
+  const animarAgua = circuito.playa ? (t) => { uAgua.t.value = t; uMar.t.value = uAguaRio.t.value = t; } : null;
   const animarRegalos = cajas || trineos ? (t, cogidos) => { if (cajas) cajas(t, cogidos); if (trineos) trineos(t); } : null;   // después de trocear: se muestran y ocultan uno a uno
-  return { scene, sol, dirSol, pal, cielo, AC, NOCHE, NEON, EST, trozos, animarRegalos };
+  return { scene, sol, dirSol, pal, cielo, AC, NOCHE, NEON, EST, trozos, animarRegalos, animarAgua };
 }
 
 function pintar(geo, hex) {

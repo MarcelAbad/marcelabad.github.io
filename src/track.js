@@ -141,6 +141,11 @@ function generar(semilla, largo, estilo) {
       if (recto && !cercaCheck && cumbres.every((c) => Math.abs(c.j - j) * paso > 130)) cumbres.push({ j, h: 2.6 + rs() * 1.4 });
     }
   }
+  if (estilo.vado) {   // salto fijo sobre el vado: tramo recto antes y después, y una sola rampa
+    const j = Math.floor(estilo.vado / paso); for (let q = j - 20; q <= j + 40; q++) objetivo[q] = 0; cumbres.length = 0; cumbres.push({ j, h: 3.2 });
+  }
+  // recta de la orilla y recta de meta (para que vallas y gradas no pisen la carretera)
+  for (const [a, b] of [estilo.puente && [estilo.puente.a - 15, estilo.puente.b + 15], estilo.orilla && [estilo.orilla.a - 15, estilo.orilla.b + 15], estilo.metaRecta && [largo - estilo.metaRecta, largo + 80]].filter(Boolean)) for (let q = Math.floor(a / paso); q <= Math.ceil(b / paso); q++) if (q < objetivo.length) objetivo[q] = 0;
   const altCumbre = (j) => { let y = 0; for (const c of cumbres) { const d = (j - c.j) * paso; y += d < -26 ? 0 : d < 0 ? c.h * Math.pow((d + 26) / 26, 1.6) : c.h * (1 - Math.pow(Math.min(1, d / 10), 0.75)); } return y; };
 
   // 2) integrar el rumbo con curvatura suavizada
@@ -461,7 +466,19 @@ function generar(semilla, largo, estilo) {
       (clase < (pasillo ? 0.3 : 0.15) ? rocas : arboles).push(o); apunta(o);
     }
   }
-  { const fuera = (o) => !t.enMeta(o.x, o.z) && !(estilo.puerto && t.enRama(o.x, o.z, 18)); const A = arboles.filter(fuera), R = rocas.filter(fuera), B = banderas.filter(fuera); arboles.length = 0; arboles.push(...A); rocas.length = 0; rocas.push(...R); banderas.length = 0; banderas.push(...B); }
+  if (estilo.orilla) {   // tramo de playa: el coche va por la arena con el mar a un lado (lado = el mismo por el que se ve el mar)
+    const via = t.pts, hx = via[via.length - 1].x - via[0].x, hz = via[via.length - 1].z - via[0].z, p = via.find((q) => q.s >= (estilo.orilla.a + estilo.orilla.b) / 2);
+    t.orilla = { a: estilo.orilla.a, b: estilo.orilla.b, lado: Math.cos(p.rumbo) * hz - Math.sin(p.rumbo) * -hx >= 0 ? 1 : -1, agua: ANCHO + 0.8 };
+  }
+  const enOrilla = (x, z) => !!t.orilla && via0.some((p) => { const dx = x - p.x, dz = z - p.z, lat = (dx * Math.cos(p.rumbo) - dz * Math.sin(p.rumbo)) * t.orilla.lado, lon = dx * Math.sin(p.rumbo) + dz * Math.cos(p.rumbo); return Math.abs(lon) < 4 && lat > 0 && lat < 50; });
+  const via0 = t.orilla ? t.pts.filter((p) => p.s >= t.orilla.a - 12 && p.s <= t.orilla.b + 12) : [];
+  t.puente = estilo.puente || null;
+  t.aguaY = Math.min(...t.pts.map((p) => p.y || 0)) - 1.4;   // nivel del mar (el mismo que dibuja world.js)
+  const viaR = estilo.vado && estilo.puente ? t.pts.filter((p) => p.s >= estilo.vado - 4 && p.s <= estilo.vado + 28) : [];   // por el cauce del río no hay árboles ni rocas
+  const enCauce = (x, z) => viaR.some((p) => { const dx = x - p.x, dz = z - p.z, lat = dx * Math.cos(p.rumbo) - dz * Math.sin(p.rumbo), lon = dx * Math.sin(p.rumbo) + dz * Math.cos(p.rumbo); return Math.abs(lon) < 9 && Math.abs(lat) < 95; });
+  const viaP = t.puente ? t.pts.filter((p) => p.s >= t.puente.a - 8 && p.s <= t.puente.b + 8) : [];
+  const enPuente = (x, z) => viaP.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < 42 * 42);
+  { const fuera = (o) => !enCauce(o.x, o.z) && !enPuente(o.x, o.z) && !enOrilla(o.x, o.z) && !t.enMeta(o.x, o.z) && !(estilo.puerto && t.enRama(o.x, o.z, 18)); const A = arboles.filter(fuera), R = rocas.filter(fuera), B = banderas.filter(fuera); arboles.length = 0; arboles.push(...A); rocas.length = 0; rocas.push(...R); banderas.length = 0; banderas.push(...B); }
   t.arboles = arboles; t.rocas = rocas; t.banderas = banderas;
 
   // hash de colisión de árboles y rocas
@@ -473,6 +490,7 @@ function generar(semilla, largo, estilo) {
   };
   arboles.forEach(o => addC(o, 0.55 + 0.25 * o.e));
   rocas.forEach(o => addC(o, 0.9 * o.e));
+  if (t.puente) for (const p of viaP) if (p.s >= t.puente.a && p.s <= t.puente.b) for (const l of [-(ANCHO + 1.6), ANCHO + 1.6]) addC({ x: p.x + Math.cos(p.rumbo) * l, z: p.z - Math.sin(p.rumbo) * l }, 0.5, 1);   // barandillas
   t.colisiones = function (px, pz, rad) {
     const out = [];
     const cx = Math.floor(px / HC2), cz = Math.floor(pz / HC2);
@@ -487,12 +505,12 @@ function generar(semilla, largo, estilo) {
   t.bajada = estilo.bajada || 0; t.puerto = !!estilo.puerto;
   // barreras (estilo.barreras): guardarraíl continuo a ambos lados, hecho de círculos de colisión (como árboles y rocas) + polilíneas para dibujarlo
   t.barreraLineas = [];
-  if (estilo.barreras) {
+  if (estilo.barreras || estilo.protecciones) {   // protecciones: solo por fuera de las curvas cerradas
     const OFF = ANCHO + 1.9, RAD = 0.9, sMax = t.largo + SAL;
     const rp = []; for (const r of ramas) for (let q = 0; q < r.pts.length; q += 2) rp.push(r.pts[q]);   // los atajos abren hueco en la barrera
     const enRama = (x, z) => { for (const q of rp) { const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz < 144) return true; } return false; };
     const offP = (p) => Math.max(ANCHO, p.w || 0) + 1.9;
-    { const p0 = pts[1], fx = Math.sin(p0.rumbo), fz = Math.cos(p0.rumbo), rx = Math.cos(p0.rumbo), rz = -Math.sin(p0.rumbo);   // por detrás de la salida: laterales y un fondo, para que nadie salga marcha atrás
+    if (estilo.barreras) { const p0 = pts[1], fx = Math.sin(p0.rumbo), fz = Math.cos(p0.rumbo), rx = Math.cos(p0.rumbo), rz = -Math.sin(p0.rumbo);   // por detrás de la salida: laterales y un fondo, para que nadie salga marcha atrás
       for (let d = 0.5; d <= 14; d += 0.9) for (const sg of [-1, 1]) addC({ x: p0.x - fx * d + rx * sg * OFF, z: p0.z - fz * d + rz * sg * OFF }, RAD, 1);
       for (let u = -OFF; u <= OFF; u += 0.9) addC({ x: p0.x - fx * 14 + rx * u, z: p0.z - fz * 14 + rz * u }, RAD, 1); }
     for (const sg of [-1, 1]) {
@@ -501,6 +519,7 @@ function generar(semilla, largo, estilo) {
         const p = pts[j], q = pts[j + 1]; if (p.s < 0 || p.s > sMax) { prev = null; continue; }
         const oA = offP(p), oB = offP(q), A = { x: p.x + Math.cos(p.rumbo) * sg * oA, z: p.z - Math.sin(p.rumbo) * sg * oA }, B = { x: q.x + Math.cos(q.rumbo) * sg * oB, z: q.z - Math.sin(q.rumbo) * sg * oB };
         if (enRama(A.x, A.z)) { prev = null; continue; }
+        if (!estilo.barreras) { let dr = pts[Math.min(N - 1, j + 6)].rumbo - pts[Math.max(0, j - 6)].rumbo; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); if (Math.abs(dr) < 0.55 || Math.sign(dr) === sg) { prev = null; continue; } }
         const dd = Math.hypot(B.x - A.x, B.z - A.z), nn = Math.max(1, Math.ceil(dd / 1.0));
         for (let u = 0; u < nn; u++) {
           const f = u / nn, x = A.x + (B.x - A.x) * f, z = A.z + (B.z - A.z) * f;

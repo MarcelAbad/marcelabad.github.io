@@ -16,9 +16,9 @@ export const REGLAS = [
 // reglas de un solo día (fuera de REGLAS para no mover la rotación)
 export const ESPECIALES = [
   { id: 'sinnitro', nombre: 'NO BOOST', desc: 'Snow and no boost. Just you and the drift.', grip: 0.55, aLat: 0.74, accel: 1.15, vmax: 1.15, escala: 1, sinNitro: true },
-  { id: 'regalos', nombre: 'GIFT HUNT', desc: 'Christmas Eve. Every present you grab gives you boost. Drifting gives none.', grip: 0.8, aLat: 0.9, accel: 1.05, vmax: 1.05, escala: 1, regalos: true }
+  { id: 'regalos', nombre: 'GIFT HUNT', desc: 'Christmas. Every present you grab gives you boost. Drifting gives none.', grip: 0.8, aLat: 0.9, accel: 1.05, vmax: 1.05, escala: 1, regalos: true }
 ];
-const PROGRAMA = { 20261219: 'derrape', 20261220: 'turbo', 20261221: 'noche', 20261222: 'sinfreno', 20261223: 'sinnitro', 20261224: 'regalos' };
+const PROGRAMA = { 20261219: 'derrape', 20261220: 'turbo', 20261221: 'noche', 20261222: 'sinfreno', 20261223: 'sinnitro', 20261224: 'regalos', 20261225: 'regalos', 20261226: 'nitro' };
 const ROT_NUEVA = 20261222, ROT_VIEJA = ['pura', 'hielo', 'nitro', 'pequeno', 'sinfreno', 'gigante'];
 export function reglaDelDia(semilla, forzada) {
   const TODAS = REGLAS.concat(ESPECIALES);
