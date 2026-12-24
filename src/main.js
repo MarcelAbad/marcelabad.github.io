@@ -42,6 +42,7 @@ renderer.setPixelRatio(prAct);
 let anguloRuedas = 0;   // giro que se ve en las ruedas delanteras
 let radioVis = 560, radioCerca = 100, radioMedio = 260, radioDet = 1, fantasmasOff = false, nivelCal = 0, msLento = 0, msMedia = 16, tCarga = performance.now();
 const NIVELES = [
+  () => { fxOn = false; },   // 0: sin brillo de neón (en mapas nocturnos casi duplica el coste de cada fotograma)
   () => { radioVis = 330; radioCerca = 70; radioMedio = 170; radioDet = 0.62; },                                                // 1: no dibujar árboles lejanos y menos detalle cerca
   () => { sol.shadow.mapSize.set(1024, 1024); if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; } },   // 2: sombras más baratas
   () => { prAct = Math.max(PR_MIN, Math.min(prAct, 1.15)); aplicarPR(); },                                   // 3: algo menos de resolución
