@@ -448,7 +448,10 @@ function resetCoche() {
 function explicarRegalos() {
   let el = $('como-regalos');
   if (!el) { el = document.createElement('div'); el.id = 'como-regalos'; el.className = 'it'; el.style.cssText = 'position:fixed;left:50%;top:13%;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;font-size:clamp(20px,3.6vw,38px);line-height:1.15;color:#fff;background:linear-gradient(90deg,#d4141c,#14803a);padding:.35em .9em;border-radius:12px;box-shadow:0 8px 30px #000a;pointer-events:none;z-index:4;white-space:pre-line;transition:opacity .4s'; document.body.appendChild(el); }
-  el.textContent = t('gift_how'); el.style.opacity = 1; clearTimeout(el.h); el.h = setTimeout(() => { el.style.opacity = 0; }, 7000);
+  // en móvil tapa la carretera: pequeño, 2,5 s (se va antes de la salida) y solo la primera vez que se corre
+  const enMovil = document.body.classList.contains('tactil');
+  if (enMovil) { if (el.visto) return; el.visto = true; el.style.fontSize = '15px'; el.style.top = '9%'; }
+  el.textContent = t('gift_how'); el.style.opacity = 1; clearTimeout(el.h); el.h = setTimeout(() => { el.style.opacity = 0; }, enMovil ? 2500 : 7000);
 }
 function retoDelDia() { const r = circuito.regla; if (r.regalos) { explicarRegalos(); return; } if (r && r.id !== 'pura') { const x = reglaTxt(r); avisar(t('today_challenge') + ': ' + x.nombre, 3200); } }
 function escalaVisual() {
