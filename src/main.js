@@ -487,7 +487,7 @@ let avisoT = 0;
 function avisar(txt, ms = 900) { const el = $('aviso'); el.textContent = txt; el.classList.add('on'); clearTimeout(avisoT); avisoT = setTimeout(() => el.classList.remove('on'), ms); }
 
 // ---------- cámara ----------
-let hundidosVistos = 0; setInterval(() => { const n = coche.hundidos || 0; if (n > hundidosVistos) avisar('SPLASH!  +3 s', 1500); hundidosVistos = n; }, 100);
+let hundidosVistos = 0; setInterval(() => { const n = coche.hundidos || 0; if (n > hundidosVistos) avisar(circuito.lava ? 'MELTED!  +3 s' : 'SPLASH!  +3 s', 1500); hundidosVistos = n; }, 100);
 const camPos = new THREE.Vector3(), camMira = new THREE.Vector3(); let camInit = false, camRumbo = 0, tMenu = 0, menuAng = 0.75, menuAlt = 0, menuZoom = 1, arrastrando = false, ultArrastre = 0;
 // arrastrar para girar el coche (y rueda / pellizco para acercar) en el menú
 { const cv = renderer.domElement; let ult = null; const punt = new Map(); let dist0 = 0;

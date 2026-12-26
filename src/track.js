@@ -474,7 +474,7 @@ function generar(semilla, largo, estilo) {
   const via0 = t.orilla ? t.pts.filter((p) => p.s >= t.orilla.a - 12 && p.s <= t.orilla.b + 12) : [];
   t.puente = estilo.puente || null;
   t.aguaY = Math.min(...t.pts.map((p) => p.y || 0)) - 1.4;   // nivel del mar (el mismo que dibuja world.js)
-  const viaR = estilo.vado && estilo.puente ? t.pts.filter((p) => p.s >= estilo.vado - 4 && p.s <= estilo.vado + 28) : [];   // por el cauce del río no hay árboles ni rocas
+  const viaR = estilo.vado && (estilo.puente || estilo.lava) ? t.pts.filter((p) => p.s >= estilo.vado - 4 && p.s <= estilo.vado + 28) : [];   // por el cauce del río no hay árboles ni rocas
   const enCauce = (x, z) => viaR.some((p) => { const dx = x - p.x, dz = z - p.z, lat = dx * Math.cos(p.rumbo) - dz * Math.sin(p.rumbo), lon = dx * Math.sin(p.rumbo) + dz * Math.cos(p.rumbo); return Math.abs(lon) < 9 && Math.abs(lat) < 95; });
   const viaP = t.puente ? t.pts.filter((p) => p.s >= t.puente.a - 8 && p.s <= t.puente.b + 8) : [];
   const enPuente = (x, z) => viaP.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < 42 * 42);

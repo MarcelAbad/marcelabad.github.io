@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANCHO, CELDA, mulberry32 } from './track.js';
 import { decorarNavidad, crearRegalos, volarTrineos } from './navidad.js';
 import { BORDE } from './carmodel.js';
+import { decorarVolcan, grietas, geoQuemado } from './volcan.js';
 // ?clasico: aspecto anterior al 24-12 (para comparar)
 const CLASICO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('clasico');
 
@@ -45,6 +46,9 @@ export function construirMundo(circuito, renderer) {
   // costa (circuito.playa): arena, palmeras y el mar a un lado de la carretera
   const PLAYA = !!circuito.playa;
   if (PLAYA) pal = { ...pal, a: 0xf2dca4, b: 0xe2c483, pino: [0x2f9e4f, 0x278a45, 0x45bd62], hoja: 0x3fae55, cielo: 0x1c93e6, horiz: 0xcdf1fb, mont: 0x3f8f5a, nieve: false, sol: 0xfff3d0 };
+  // volcán (circuito.volcan): basalto, cielo de ceniza y todo alumbrado desde abajo por la lava
+  const VOLCAN = !!circuito.volcan, uLava = { t: { value: 0 } };
+  if (VOLCAN) pal = { ...pal, a: 0x4a3a3c, b: 0x33282c, cielo: 0x331a30, horiz: 0xe8652e, mont: 0x1e0c14, nieve: false, sol: 0xffc596 };
   const via = circuito.pts, hx = via[via.length - 1].x - via[0].x, hz = via[via.length - 1].z - via[0].z, hl = Math.hypot(hx, hz) || 1, nx = hz / hl, nz = -hx / hl, muestra = via.filter((_, i) => i % 3 === 0);
   const aguaY = Math.min(...via.map((p) => p.y || 0)) - 1.4;
   const mar = (x, z) => {   // 0 = tierra, 1 = mar: más allá de ~25 m por el lado de la playa
@@ -72,6 +76,7 @@ export function construirMundo(circuito, renderer) {
   scene.fog = EST === 'lluvia' ? new THREE.Fog(horiz, 30, 480) : EST === 'atardecer' ? new THREE.Fog(horiz, 120, 1500) : NOCHE ? (circuito.regla?.id === 'noche' ? new THREE.Fog(horiz, 20, 190) : new THREE.Fog(horiz, 70, 1100)) : new THREE.Fog(horiz, 200, 2300);
 
   if (!CLASICO && EST === 'atardecer') scene.fog = new THREE.Fog(horiz, 45, 1150);   // bruma de polvo: el fondo se separa del primer plano
+  if (VOLCAN) scene.fog = new THREE.Fog(col(0x8a2c22), 130, 2700);
   BORDE.color.value.set(EST === 'atardecer' ? 0xffb066 : NOCHE ? 0x8fa8ff : 0xdcecff); BORDE.fuerza.value = CLASICO ? 0 : EST === 'atardecer' ? 1.15 : 0.6;
 
   // el río de la costa nace tierra adentro, cruza la carretera por el vado y desemboca en el mar
@@ -223,7 +228,7 @@ export function construirMundo(circuito, renderer) {
   }
 
   // ---------- luces ----------
-  scene.add(NOCHE ? new THREE.HemisphereLight(0x7f8fe0, 0x24383c, circuito.regla?.id === 'noche' ? 0.18 : 1.7) : new THREE.HemisphereLight(col(pal.cielo).lerp(col(0xffffff), 0.6), col(pal.a).lerp(col(0xffffff), 0.25), 2.6));
+  scene.add(VOLCAN ? new THREE.HemisphereLight(0xc9a4b4, 0x8a3c22, 2.5) : NOCHE ? new THREE.HemisphereLight(0x7f8fe0, 0x24383c, circuito.regla?.id === 'noche' ? 0.18 : 1.7) : new THREE.HemisphereLight(col(pal.cielo).lerp(col(0xffffff), 0.6), col(pal.a).lerp(col(0xffffff), 0.25), 2.6));
   const sol = new THREE.DirectionalLight(col(pal.sol), NOCHE ? (circuito.regla?.id === 'noche' ? 0.12 : 1.6) : EST === 'atardecer' ? 3.0 : 3.4);
   const dirSol = (EST === 'atardecer' ? new THREE.Vector3(-0.85, 0.3, 0.45) : new THREE.Vector3(-0.55, 0.78, 0.42)).normalize();
   sol.castShadow = true;
@@ -235,7 +240,7 @@ export function construirMundo(circuito, renderer) {
   // ---------- terreno ----------
   const { ancho, alto, alt } = circuito.rej;
   const pos = new Float32Array(ancho * alto * 3), colv = new Float32Array(ancho * alto * 3);
-  const cA = col(pal.a), cB = col(pal.b), cTierra = col(circuito.superficie === 'gravel' ? 0x8a7350 : 0x6f6a55), cRoca = col(DESIERTO ? 0xa4573a : 0x7d776c), tmp = new THREE.Color();
+  const cA = col(pal.a), cB = col(pal.b), cTierra = col(VOLCAN ? 0x5a4644 : circuito.superficie === 'gravel' ? 0x8a7350 : 0x6f6a55), cRoca = col(VOLCAN ? 0x2e2226 : DESIERTO ? 0xa4573a : 0x7d776c), tmp = new THREE.Color();
   const NIEVE = NV;   // día de hielo: carretera y caminos de tierra casi cubiertos de nieve
   if (NIEVE) cTierra.set(NOCHE ? 0x8f9fb5 : 0xe6eef6);
   if (PLAYA) cTierra.set(0xcdb27c);
@@ -269,6 +274,7 @@ export function construirMundo(circuito, renderer) {
       colv[idx * 3] = tmp.r; colv[idx * 3 + 1] = tmp.g; colv[idx * 3 + 2] = tmp.b;
     }
   }
+  const calor = VOLCAN ? Float32Array.from({ length: ancho * alto }, (_, i) => smooth(ANCHO + 3, ANCHO + 12, circuito.cercano(pos[i * 3], pos[i * 3 + 2]).d)) : null;
   const indices = new Uint32Array((ancho - 1) * (alto - 1) * 6);
   let q = 0;
   for (let gz = 0; gz < alto - 1; gz++) for (let gx = 0; gx < ancho - 1; gx++) {
@@ -300,6 +306,7 @@ export function construirMundo(circuito, renderer) {
   };
   if (!CLASICO && DESIERTO && !NV) { const antes = matTerreno.onBeforeCompile; matTerreno.onBeforeCompile = (sh) => { antes(sh); sh.vertexShader = 'varying float vLlano;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLlano = normal.y;'); sh.fragmentShader = 'varying float vLlano;\n' + sh.fragmentShader; }; }
   matTerreno.customProgramCacheKey = () => 'suelo' + (CLASICO ? 0 : DESIERTO ? 2 : 1);
+  if (VOLCAN) { gt.setAttribute('aCalor', new THREE.BufferAttribute(calor, 1)); grietas(matTerreno, uLava); }
   const terreno = new THREE.Mesh(gt, matTerreno);
   terreno.receiveShadow = true;
   scene.add(terreno);
@@ -426,6 +433,7 @@ export function construirMundo(circuito, renderer) {
   const matArbol = new THREE.MeshLambertMaterial({ vertexColors: true });
   const enTierra = PLAYA ? circuito.arboles.filter(a => mar(a.x, a.z) < 0.1) : circuito.arboles;
   const pinos = enTierra.filter(a => a.r < 0.78), hojas = enTierra.filter(a => a.r >= 0.78);
+  const q1 = VOLCAN ? geoQuemado(mergeGeometries, 3) : null, q2 = VOLCAN ? geoQuemado(mergeGeometries, 11) : null;
   const palmera = (alto, lado) => {
     const piezas = []; let x = 0;
     for (let i = 0; i < 6; i++) { const t = new THREE.CylinderGeometry(0.15, 0.2, alto / 6 + 0.06, 6); x = lado * Math.pow((i + 0.5) / 6, 2) * 1.1; t.rotateZ(-lado * i * 0.07); t.translate(x, alto * (i + 0.5) / 6, 0); pintar(t, i % 2 ? 0x9a6f45 : 0x86603b); piezas.push(t); }
@@ -455,9 +463,9 @@ export function construirMundo(circuito, renderer) {
   const hojaBaja = mergeGeometries([(() => { const t = new THREE.CylinderGeometry(0.25, 0.3, 2.2, 4); t.translate(0, 1.1, 0); pintar(t, 0x6a4a34); return t.toNonIndexed(); })(), (() => { const c = new THREE.IcosahedronGeometry(2.1, 0); c.scale(1, 0.9, 1); c.translate(0, 3.7, 0); pintar(c, pal.hoja); return c; })()]);
   const sagu = DESIERTO ? geoSaguaro() : null, seco = DESIERTO ? geoArbolSeco(pal.hoja) : null;
   const p1 = PLAYA ? palmera(5.6, 1) : null, p2 = PLAYA ? palmera(3.9, -1) : null;
-  const juegos = PLAYA ? [[p1, p1, p1, pinos, 1.0], [p2, p2, p2, hojas, 1.0]] : DESIERTO ? [[sagu, sagu, sagu, pinos, 1.0], [seco, seco, seco, hojas, 1.0]] : [[pinoGeo, pinoAlto, pinoBajo, pinos, 1.25], [hojaGeo, hojaAlta, hojaBaja, hojas, 1.1]];
+  const juegos = VOLCAN ? [[q1, q1, q1, pinos, 1.0], [q2, q2, q2, hojas, 0.85]] : PLAYA ? [[p1, p1, p1, pinos, 1.0], [p2, p2, p2, hojas, 1.0]] : DESIERTO ? [[sagu, sagu, sagu, pinos, 1.0], [seco, seco, seco, hojas, 1.0]] : [[pinoGeo, pinoAlto, pinoBajo, pinos, 1.25], [hojaGeo, hojaAlta, hojaBaja, hojas, 1.1]];
   for (const [geoLejos, geoCerca, geoMuyLejos, lista, esc] of juegos) {
-    if (DESIERTO || PLAYA) { const mm = instanciar(geoCerca, lista, esc); mm.userData.lod = 'cerca'; continue; }
+    if (DESIERTO || PLAYA || VOLCAN) { const mm = instanciar(geoCerca, lista, esc); mm.userData.lod = 'cerca'; continue; }
     const muyLejos = instanciar(geoMuyLejos, lista, esc); muyLejos.castShadow = false; muyLejos.userData.lod = 'lejano';
     const lejos = instanciar(geoLejos, lista, esc); lejos.castShadow = false; lejos.userData.lod = 'lejos';
     const cerca = instanciar(geoCerca, lista, esc); cerca.userData.lod = 'cerca';
@@ -466,7 +474,7 @@ export function construirMundo(circuito, renderer) {
   // ---------- rocas ----------
   {
     const g = new THREE.IcosahedronGeometry(1, 0);
-    const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: DESIERTO ? 0xffffff : 0x8c877d, flatShading: true }), Math.max(1, circuito.rocas.length));
+    const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: DESIERTO ? 0xffffff : VOLCAN ? 0x4a3a40 : 0x8c877d, flatShading: true }), Math.max(1, circuito.rocas.length));
     const mt = new THREE.Matrix4(), qq = new THREE.Quaternion(), e = new THREE.Vector3(), pp = new THREE.Vector3(), cc = new THREE.Color();
     circuito.rocas.forEach((r, i) => {
       if (PLAYA && mar(r.x, r.z) > 0.1) { m.setMatrixAt(i, mt.makeScale(0, 0, 0)); return; }
@@ -518,12 +526,13 @@ export function construirMundo(circuito, renderer) {
       m.count = lista.length; m.castShadow = sombra; m.receiveShadow = false; m.frustumCulled = false; m.userData.lod = lod; m.userData.rDet = rDet; m.userData.celda = celda;
       scene.add(m);
     };
+    if (VOLCAN) { hierba.length = flores.length = arbustos.length = 0; }
     const mHierba = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     poner(geoHierba(), mHierba, hierba, { rDet: 100, celda: 30, hue: (a) => cc.copy(base1).lerp(base2, a.t).multiplyScalar(0.85 + a.t * 0.5) });
     poner(geoFlor(), mHierba, flores, { rDet: 95, celda: 30, escala: (a) => [a.s, a.s, a.s], hue: (a) => cc.set(colFlor[Math.floor(a.t * colFlor.length) % colFlor.length]) });
     poner(geoArbusto(), new THREE.MeshLambertMaterial({ vertexColors: true }), arbustos, { sombra: false, rDet: 130, celda: 45, escala: (a) => [a.s * 1.0, a.s * 0.75, a.s * 1.0], hue: (a) => DESIERTO ? cc.set(0xbfa468).lerp(col(0x9c8a4e), a.t * 0.7).multiplyScalar(0.9 + a.t * 0.3) : cc.set(pal.pino[Math.floor(a.t * 3) % 3]).lerp(col(pal.hoja), 0.05 + (a.t > 0.7 ? 0.25 : 0.08)).multiplyScalar(1.3 + a.t * 0.4) });
     if (DESIERTO) poner(geoSaguaro(), new THREE.MeshLambertMaterial({ vertexColors: true }), minis, { sombra: false, rDet: 120, celda: 45, escala: (a) => [a.s, a.s, a.s] });
-    poner(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), piedras, { rDet: 100, celda: 36, escala: (a) => [a.s * 1.3, a.s * 0.75, a.s], hue: (a) => cc.set(DESIERTO ? 0xa4573a : 0x8c877d).multiplyScalar(0.75 + a.t * 0.5) });
+    poner(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), piedras, { rDet: 100, celda: 36, escala: (a) => [a.s * 1.3, a.s * 0.75, a.s], hue: (a) => cc.set(VOLCAN ? 0x3a2c32 : DESIERTO ? 0xa4573a : 0x8c877d).multiplyScalar(0.75 + a.t * 0.5) });
   }
 
   // ---------- banderas de curva ----------
@@ -813,10 +822,11 @@ export function construirMundo(circuito, renderer) {
       o.material = t;
     });
   }
+  const animarVolcan = VOLCAN ? decorarVolcan(scene, circuito, uLava) : null;
   if (circuito.navidad) decorarNavidad(scene, circuito);
   const trozos = trocear(scene);
   const cajas = circuito.regalos ? crearRegalos(scene, circuito) : null, trineos = circuito.navidad ? volarTrineos(scene, circuito) : null;
-  const animarAgua = circuito.playa ? (t) => { uAgua.t.value = t; uMar.t.value = uAguaRio.t.value = t; } : null;
+  const animarAgua = circuito.playa ? (t) => { uAgua.t.value = t; uMar.t.value = uAguaRio.t.value = t; } : animarVolcan ? (t) => { uLava.t.value = t; animarVolcan(t); } : null;
   const animarRegalos = cajas || trineos ? (t, cogidos) => { if (cajas) cajas(t, cogidos); if (trineos) trineos(t); } : null;   // después de trocear: se muestran y ocultan uno a uno
   return { scene, sol, dirSol, pal, cielo, AC, NOCHE, NEON, EST, trozos, animarRegalos, animarAgua };
 }

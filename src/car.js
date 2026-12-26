@@ -61,6 +61,13 @@ export function pasoCoche(c, e, circuito, dt = DT) {
   const pu = circuito.puente;   // fuera del puente no hay suelo: debajo está el mar
   if (pu && !c.aire && info.p.rama === undefined && info.s > pu.a + 3 && info.s < pu.b - 3 && Math.abs(info.lat) > (info.p.w || ANCHO) + 1.7) { c.cayendo = dt; c.vy = 1.5; c.vuelve = { x: info.p.x, y: info.p.y, z: info.p.z, rumbo: info.p.rumbo }; return; }
 
+  const lv = circuito.lava;   // río de lava: tocarlo cuesta 3 s y reapareces al otro lado, parado
+  if (lv && !c.aire && info.p.rama === undefined && info.s > lv.a && info.s < lv.b && Math.abs(info.lat) < 95) {
+    const p = circuito.pts.find((q) => q.s >= lv.b + 3);
+    c.x = p.x; c.z = p.z; c.y = p.y; c.rumbo = p.rumbo; c.vx = c.vz = c.vf = c.vl = c.vy = 0; c.omega = 0; c.derrape = 0; c.derrapando = false; c.tiempo += 3; c.hundidos = (c.hundidos || 0) + 1; c.gPrev = null;
+    ajustarAltura(c, circuito, Math.sin(c.rumbo), Math.cos(c.rumbo), Math.cos(c.rumbo), -Math.sin(c.rumbo)); return;
+  }
+
   const or = circuito.orilla;   // tramo de playa: arena, orilla que frena y, si el coche entero entra en el agua, vuelta a la pista con 3 s
   if (or && info.s > or.a && info.s < or.b) {
     const dentro = info.lat * or.lado, g = SUPERFICIES.gravel;
