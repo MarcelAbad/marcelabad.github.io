@@ -1,6 +1,6 @@
 // Interfaz de los menús: barra superior, garaje, tienda, ranking, perfil y pantalla final.
 import { t, idiomaActual, nombreDe, ponerIdioma, aplicar, regla as reglaTxt } from './i18n.js';
-import { CATEGORIAS, POR_ID, clave, delCat, ofertaDelDia, tituloDe } from './catalogo.js';
+import { CATEGORIAS, EQUIPO_DEF, POR_ID, clave, delCat, ofertaDelDia, tituloDe } from './catalogo.js';
 import { LOGROS, progresoNivel, diaDe } from './perfil.js';
 import * as online from './online.js';
 import * as sonido from './sonido.js';
@@ -171,23 +171,86 @@ export function crearUI(ctx) {
     const filas = histDatos.top.map((f) => `<div class="fila hist ${f.id === yoId ? 'yo' : ''}"><span class="pos">${MEDALLA[f.rango - 1] || f.rango}</span><span class="av">${avatarDe(f.avatar)}</span><span class="nm">${esc(f.nombre)}</span><span class="cifra"><b>${f.victorias}</b><small>${t('rk_wins')}</small></span><span class="cifra"><b>${f.podios}</b><small>${t('rk_podiums')}</small></span><span class="cifra"><b>${f.dias}</b><small>${t('rk_days')}</small></span></div>`).join('');
     return `<p class="hint">${t('rk_hist_hint')}</p><div class="lista">${filas || '<p class="hint">—</p>'}</div>`;
   }
+  // ---------- menús visuales: escenario 3D, fotos de coches y repintado sin perder lo escrito ----------
+  const es = () => idiomaActual() === 'es';
+  const VITRINA = ['ranking', 'mapas', 'amigos', 'perfil', 'jugador'];
+  const equipos = {}, fichas = {}, fotos = {};   // coche de cada jugador (se pide al servidor una vez), su ficha y la foto exacta
+  let hojaAmigos = '', ajustesAbierto = false, logroSel = null, colaFotos = Promise.resolve(), ultimaPantalla = '';
+  const miEquipo = () => ({ ...perfil.d.equipo, numero: perfil.d.numero });
+  const escenario3D = (spec) => { if (ctx.escenario) ctx.escenario.poner(ctx.estado() === 'menu' ? spec : null); };
+  const pedidos = {};
+  // solo en el ordenador (localhost) y con ?amigofalso: un amigo inventado para ver cómo queda la pantalla. No se guarda ni se envía.
+  const FALSO = location.hostname === 'localhost' && new URLSearchParams(location.search).has('amigofalso') ? { id: 'falso', nombre: 'Amigo de prueba', pais: 'ES', tiempo: 29.874, rango: null } : null;
+  if (FALSO) { equipos.falso = { coche: 'muscle', pintura: 'rojo', numero: '7' }; fichas.falso = { ok: true, nombre: FALSO.nombre, pais: 'ES', equipo: equipos.falso, resumen: { nivel: 6, carreras: 84, dias: 11, racha: 4, mejorRacha: 9, km: 112, derrapeSeg: 1500 } }; }
+  function pedirFicha(id) {
+    if (id === perfil.d.id || (FALSO && id === 'falso')) return Promise.resolve();
+    if (ctx.demo || !online.hayServidor()) { equipos[id] = null; return Promise.resolve(); }
+    return pedidos[id] || (pedidos[id] = online.jugador(id).then((r) => { fichas[id] = r.ok ? r : null; equipos[id] = r.ok ? r.equipo || null : null; if (!r.ok) delete pedidos[id]; }));
+  }
+  const equipoDe = (id) => id === perfil.d.id ? miEquipo() : equipos[id];   // undefined = aún no ha llegado
+  const miniCoche = (e) => {
+    const c = POR_ID[clave('coche', e?.coche)] ? e.coche : EQUIPO_DEF.coche, pt = POR_ID[clave('pintura', e?.pintura)] ? e.pintura : EQUIPO_DEF.pintura, base = `miniaturas/pintura-${pt}.jpg`;
+    return c === 'rally' ? base : `miniaturas/${c}/pintura-${pt}.jpg`;
+  };
+  const fotoMini = (id, clase = 'vt-foto') => `<img class="${clase}" data-coche="${esc(id)}" alt="" src="${miniCoche(equipoDe(id))}">`;
+  function completarFotos(ids) {   // cambia la foto genérica por la del coche de cada uno según llegan, sin repintar la pantalla
+    ids.forEach((id) => pedirFicha(id).then(() => document.querySelectorAll(`#pantalla img[data-coche="${id}"]`).forEach((im) => { im.src = miniCoche(equipoDe(id)); })));
+  }
+  function fotoExacta(id) {   // una foto cada vez, dejando respirar al navegador
+    const e = equipoDe(id); if (e === undefined || !ctx.escenario) return; const k = JSON.stringify(e);
+    const poner = () => document.querySelectorAll(`#pantalla img[data-exacta="${id}"]`).forEach((im) => { im.src = fotos[k]; });
+    if (fotos[k]) { poner(); return; }
+    colaFotos = colaFotos.then(() => new Promise((ok) => setTimeout(() => { try { if (!fotos[k] && ctx.estado() === 'menu') fotos[k] = ctx.escenario.foto(e); if (fotos[k]) poner(); } catch (x) {} ok(); }, 60)));
+  }
+  function html(h) {   // repinta conservando lo escrito y el desplazamiento
+    const el = $('pantalla'), marca = tab + '|' + (mapaSel || '') + '|' + rkVista;
+    const igual = marca === ultimaPantalla; ultimaPantalla = marca;
+    const txt = {}, sc = [];
+    if (igual) { el.querySelectorAll('#in-amigo,#in-gh,#in-codigo').forEach((i) => { txt[i.id] = i.value; }); el.querySelectorAll('.vt-scroll').forEach((s) => sc.push([s.scrollLeft, s.scrollTop])); }
+    const foco = igual && document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
+    el.innerHTML = `<div class="vt">${h}</div>`; el.scrollTop = 0;
+    for (const id in txt) if ($(id) && txt[id]) $(id).value = txt[id];
+    el.querySelectorAll('.vt-scroll').forEach((s, i) => { if (sc[i]) { s.scrollLeft = sc[i][0]; s.scrollTop = sc[i][1]; } });
+    if (foco && $(foco)) $(foco).focus();
+  }
+  document.addEventListener('wheel', (e) => { const s = e.target.closest && e.target.closest('.vt-ruta,.vt-carnets,.vt-logros'); if (s) s.scrollLeft += e.deltaY; }, { passive: true });
+  function clicVitrina(b) {
+    if (FALSO && (b.dataset.otro === 'falso' || b.dataset.ghonline === 'falso')) { toast(es() ? 'Es un amigo de prueba' : 'This is a test friend'); return true; }
+    if (b.dataset.vt === 'anadir') { const c = $('pantalla').querySelector('.vt-carnets'); if (c) c.scrollTo({ left: 1e5, behavior: 'smooth' }); return true; }
+    if (b.dataset.vt === 'peticiones') { const c = $('pantalla').querySelector('.vt-carnets'); if (!social.recibidas.length) toast(es() ? 'No tienes solicitudes' : 'No requests right now'); else if (c) c.scrollTo({ left: 0, behavior: 'smooth' }); return true; }
+    if (b.dataset.vt === 'fantasmas') { hojaAmigos = hojaAmigos ? '' : 'fantasmas'; pintar(); return true; }
+    if (b.dataset.vt === 'ajustes') { ajustesAbierto = !ajustesAbierto; pintar(); return true; }
+    if (b.dataset.vt === 'logro') { logroSel = logroSel === b.dataset.id ? null : b.dataset.id; pintar(); return true; }
+    return false;
+  }
+  function filaRanking(f, sinTiempo) {
+    const yo = f.id === perfil.d.id, ver = yo ? '' : `data-jugador="${f.id}"`;
+    return `<div class="vt-fila ${yo ? 'yo' : ''}"><button class="ver" ${ver}><span class="vt-pos">${sinTiempo ? '–' : f.rango}</span>${fotoMini(f.id)}<span class="vt-quien"><span>${bandera(f.pais)}${esc(f.nombre)}</span>${f.dif ? `<small>+${f.dif}</small>` : ''}</span>${sinTiempo ? `<small>${t('rk_nofin')}</small>` : `<span class="vt-t">${fmtTiempo(f.tiempo)}</span>`}</button>${yo || sinTiempo ? '<span class="vt-hueco"></span>' : `<button class="vt-fant" data-ghonline="${f.id}" title="${t('gh_title')}">👻</button>`}</div>`;
+  }
   function pintarRanking() {
     const sub = `<div class="cats"><button data-rk="hoy" class="${rkVista === 'hoy' ? 'on' : ''}">${t('rk_daily')}</button><button data-rk="hist" class="${rkVista === 'hist' ? 'on' : ''}">${t('rk_hist')}</button>${hayEvento() ? `<button data-rk="regalos" class="${rkVista === 'regalos' ? 'on' : ''}">🎁 ${t('rk_gifts')}</button>` : ''}</div>`;
-    if (rkVista === 'regalos' && hayEvento()) { $('pantalla').innerHTML = `<h2 class="it">${t('gf_title')}</h2>${sub}${pintarRegalos()}`; return; }
-    if (rkVista === 'hist') { $('pantalla').innerHTML = `<h2 class="it">${t('rk_hist_title')}</h2>${sub}${pintarHistorico()}`; return; }
-    let cuerpo;
+    const panel = (titulo, cuerpo, ancha) => `<div class="vt-izq ${ancha ? 'ancha' : ''}"><h2 class="it">${titulo}</h2>${sub}<div class="vt-scroll">${cuerpo}</div></div>`;
+    if (rkVista === 'regalos' && hayEvento()) { html(panel(t('gf_title'), pintarRegalos(), true)); escenario3D({ tipo: 'fondo' }); return; }
+    if (rkVista === 'hist') { html(panel(t('rk_hist_title'), pintarHistorico(), true)); escenario3D({ tipo: 'fondo' }); return; }
+    let cuerpo = '', podio = [];
     if (!ctx.demo && !online.hayServidor()) {
       const dias = Object.entries(perfil.d.dias).sort((a, b) => b[0] - a[0]).slice(0, 14);
       cuerpo = `<p class="hint">${t('rk_offline')}</p>` + (dias.length ? `<div class="lista">${dias.map(([s, v]) => `<div class="fila"><span>${fechaDe(s)}</span><b>${fmtTiempo(v.mejor)}</b><em>${v.n}×</em></div>`).join('')}</div>` : `<p class="hint">${t('no_time')}</p>`);
     } else if (rankCargando || !rankDatos) cuerpo = `<p class="hint">${t('rk_loading')}</p>`;
     else if (!rankDatos.ok) cuerpo = `<p class="hint">${t('rk_error')}</p>`;
     else {
-      const filas = rankDatos.top.map(f => `<div class="fila rk ${f.id === perfil.d.id ? 'yo' : ''} ${f.rango <= 3 ? 'p' + f.rango : ''}"><button class="rk-ver" ${f.id === perfil.d.id ? '' : `data-jugador="${f.id}"`}><span class="pos">${MEDALLA[f.rango - 1] || f.rango}</span><span class="av">${avatarDe(f.avatar)}</span><span class="nm">${bandera(f.pais)}<i>${esc(f.nombre)}</i></span><b>${fmtTiempo(f.tiempo)}</b></button>${f.id !== perfil.d.id ? `<button class="gh" data-ghonline="${f.id}" title="${t('gh_title')}">👻</button>` : '<span class="gh-vacio"></span>'}</div>`).join('');
-      const sin = (rankDatos.sinTiempo || []).map(f => `<div class="fila rk nofin ${f.id === perfil.d.id ? 'yo' : ''}"><button class="rk-ver" ${f.id === perfil.d.id ? '' : `data-jugador="${f.id}"`}><span class="pos">–</span><span class="av">${avatarDe(f.avatar)}</span><span class="nm">${bandera(f.pais)}<i>${esc(f.nombre)}</i></span><b style="opacity:.55;font-size:.7em">${t('rk_nofin')}</b></button><span class="gh-vacio"></span></div>`).join('');
-      const yo = rankDatos.yo && !rankDatos.top.some(f => f.id === perfil.d.id) ? `<div class="fila rk yo"><button class="rk-ver"><span class="pos">${rankDatos.yo.rango}</span><span class="av">${esc(perfil.d.equipo.avatar ? POR_ID[clave('avatar', perfil.d.equipo.avatar)]?.valor || '' : '')}</span><span class="nm"><i>${t('rk_you')}</i></span><b>${fmtTiempo(rankDatos.yo.tiempo)}</b></button><span class="gh-vacio"></span></div>` : '';
-      cuerpo = `<p class="hint cuenta">${rankDatos.jugadores || rankDatos.total} ${t('players')} · ${rankDatos.intentos ? rankDatos.intentos + ' ' + t('tries') + ' · ' : ''}${fechaDe(semilla)}</p><div class="lista">${filas || (sin ? '' : '<p class="hint">—</p>')}${yo}${sin}</div>`;
+      const top = rankDatos.top, lider = top[0] ? top[0].tiempo : 0; podio = top.slice(0, 3);
+      const filas = top.slice(3).map((f) => filaRanking({ ...f, dif: (f.tiempo - lider).toFixed(3) })).join('');
+      const sin = (rankDatos.sinTiempo || []).map((f) => filaRanking(f, true)).join('');
+      const yo = rankDatos.yo && !top.some((f) => f.id === perfil.d.id) ? filaRanking({ id: perfil.d.id, nombre: t('rk_you'), pais: perfil.d.pais, rango: rankDatos.yo.rango, tiempo: rankDatos.yo.tiempo }) : '';
+      cuerpo = `<p class="hint cuenta">${rankDatos.jugadores || rankDatos.total} ${t('players')} · ${rankDatos.intentos ? rankDatos.intentos + ' ' + t('tries') + ' · ' : ''}${fechaDe(semilla)}</p>${filas}${yo}${sin}`;
     }
-    $('pantalla').innerHTML = `<h2 class="it">${t('rk_today')}</h2>${sub}${cuerpo}`;
+    const carteles = podio.map((f, i) => { const yo = f.id === perfil.d.id; return `<div class="vt-cartel p${i + 1} ${yo ? 'yo' : ''}"><button class="ver" ${yo ? '' : `data-jugador="${f.id}"`}><span class="n">${MEDALLA[i]} ${bandera(f.pais)}${esc(f.nombre)}</span><span class="vt-t">${fmtTiempo(f.tiempo)}</span></button>${yo ? '' : `<button class="vt-fant" data-ghonline="${f.id}" title="${t('gh_title')}">👻</button>`}</div>`; }).join('');
+    html(panel(t('rk_today'), cuerpo, false) + carteles);
+    const ponerPodio = () => { if (tab !== 'ranking' || rkVista !== 'hoy') return; escenario3D(podio.length ? { tipo: 'podio', equipos: podio.map((f) => equipoDe(f.id)), carteles: [...$('pantalla').querySelectorAll('.vt-cartel')] } : { tipo: 'fondo' }); };
+    ponerPodio();
+    podio.forEach((f) => { if (equipoDe(f.id) === undefined) pedirFicha(f.id).then(ponerPodio); });
+    if (rankDatos && rankDatos.ok) completarFotos([...rankDatos.top.slice(3, 20), ...(rankDatos.sinTiempo || []).slice(0, 5)].map((f) => f.id));
   }
 
   // ---------- PERFIL DE OTRO JUGADOR ----------
@@ -198,35 +261,29 @@ export function crearUI(ctx) {
   }
   async function abrirJugador(id) {
     jugadorVuelta = tab === 'amigos' ? 'amigos' : 'ranking'; jugador = datosJugador(id); jugadorExtra = null; mostrar('jugador');
-    const r = await online.jugador(id); if (!jugador || jugador.id !== id) return;
-    jugadorExtra = r.ok ? r : { vacio: true };
+    const r = FALSO && id === 'falso' ? fichas.falso : await online.jugador(id); if (!jugador || jugador.id !== id) return;
+    if (FALSO && id === 'falso') jugador = { ...FALSO };
+    jugadorExtra = r.ok ? r : { vacio: true }; equipos[id] = r.ok ? r.equipo || null : null;
     if (r.ok) { jugador.nombre = r.nombre || jugador.nombre; jugador.avatar = r.avatar || jugador.avatar; jugador.pais = r.pais || jugador.pais; }
-    if (tab === 'jugador') {
-      ui.previas = {}; if (r.ok && r.equipo) { for (const c of CATEGORIAS) { const v = r.equipo[c.id]; if (v && POR_ID[clave(c.id, v)]) ui.previas[c.id] = v; } ui.previas.__numero = r.equipo.numero; }
-      ctx.reconstruir(); pintar();
-    }
+    if (tab === 'jugador') pintar();
   }
-  function estadoAmistad(id) { return social.amigos.includes(id) || (socialOk === false && (perfil.d.amigos || []).some((a) => a.id === id)) ? 'amigo' : social.enviadas.includes(id) ? 'enviada' : social.recibidas.some((r) => r.id === id) ? 'recibida' : (perfil.d.amigos || []).some((a) => a.id === id) ? 'amigo' : 'ninguna'; }
+  function estadoAmistad(id) { if (id === 'falso') return 'amigo'; return social.amigos.includes(id) || (socialOk === false && (perfil.d.amigos || []).some((a) => a.id === id)) ? 'amigo' : social.enviadas.includes(id) ? 'enviada' : social.recibidas.some((r) => r.id === id) ? 'recibida' : (perfil.d.amigos || []).some((a) => a.id === id) ? 'amigo' : 'ninguna'; }
   function pintarJugador() {
     const j = jugador; if (!j) { mostrar(jugadorVuelta); return; }
-    const yo = ctx.mejor(), dl = j.tiempo && yo ? j.tiempo - yo : null, ex = jugadorExtra && jugadorExtra.ok ? jugadorExtra : null, rs = ex && ex.resumen, e = estadoAmistad(j.id);
-    const km = (x) => (x < 10 ? x.toFixed(1) : Math.round(x)), mins = (x) => Math.floor(x / 60) + ' min';
-    const nivel = rs ? rs.nivel : null;
-    const acciones = e === 'amigo' ? `<button data-amistad="quitar" data-otro="${j.id}">✓ ${t('jg_friend')} · ${t('fr_remove')}</button>`
+    const yo = ctx.mejor(), ex = jugadorExtra && jugadorExtra.ok ? jugadorExtra : null, rs = ex && ex.resumen, e = estadoAmistad(j.id), mio = resumenPropio();
+    const km = (x) => (x < 10 ? Number(x).toFixed(1) : Math.round(x)), mins = (x) => Math.floor(x / 60) + ' min';
+    const acciones = e === 'amigo' ? `<button data-amistad="quitar" data-otro="${j.id}">✕ ${t('fr_remove')}</button>`
       : e === 'enviada' ? `<button data-amistad="quitar" data-otro="${j.id}">⏳ ${t('fr_sent')} · ${t('fr_cancel')}</button>`
       : e === 'recibida' ? `<button class="jg-add" data-amistad="aceptar" data-otro="${j.id}">✓ ${t('fr_accept')}</button><button data-amistad="rechazar" data-otro="${j.id}">✕ ${t('fr_reject')}</button>`
       : `<button class="jg-add" data-amistad="pedir" data-otro="${j.id}">➕ ${t('jg_add')}</button>`;
-    $('pantalla').innerHTML = `
-      <button class="mc-atras" data-tab="${jugadorVuelta}">← ${t(jugadorVuelta === 'amigos' ? 'friends' : 'ranking')}</button>
-      <div class="jg-cab"><span class="jg-av">${avatarDe(j.avatar, '👤')}</span><div><h2 class="it">${bandera(j.pais)} ${esc(j.nombre)}</h2>${nivel ? `<div class="titulo it">${esc(nombreDe(tituloDe(nivel)))} · ${t('level')} ${nivel}</div>` : ''}</div></div>
-      <div class="fila-bk">${acciones}${j.tiempo ? `<button data-ghonline="${j.id}">👻 ${t('fr_race')}</button>` : ''}</div>
-      <div class="stats">
-        <div><b>${j.rango ? '#' + j.rango : '—'}</b><span>${t('jg_rank')}</span></div>
-        <div><b>${j.tiempo ? fmtTiempo(j.tiempo) : '—'}</b><span>${t('fr_today')}</span></div>
-        <div><b class="${dl === null ? '' : dl < 0 ? 'peor' : 'mejor'}">${dl === null ? '—' : (dl > 0 ? '+' : '−') + Math.abs(dl).toFixed(2)}</b><span>${t('fr_vs')}</span></div>
-        ${rs ? `<div><b>${rs.carreras}</b><span>${t('races')}</span></div><div><b>${rs.dias}</b><span>${t('days')}</span></div><div><b>🔥 ${rs.racha}</b><span>${t('streak')}</span></div>
-        <div><b>${rs.mejorRacha}</b><span>${t('best_streak')}</span></div><div><b>${km(rs.km)} km</b><span>${t('km')}</span></div><div><b>${mins(rs.derrapeSeg)}</b><span>${t('drift_time')}</span></div>` : ''}</div>
-      ${!jugadorExtra ? `<p class="hint">${t('jg_loading')}</p>` : ''}`;
+    const fila = (nombre, a, b, f = (x) => x, menor) => { const va = a || 0, vb = b || 0, ga = menor ? va && (!vb || va < vb) : va > vb, gb = menor ? vb && (!va || vb < va) : vb > va; return `<div class="vt-r"><b class="${ga ? 'g' : ''}">${menor && !va ? '—' : f(va)}</b><span>${nombre}</span><b class="${gb ? 'g' : ''}">${b === undefined || (menor && !vb) ? '—' : f(vb)}</b></div>`; };
+    const filas = fila(t('fr_today'), yo, j.tiempo || (jugadorExtra ? 0 : undefined), fmtTiempo, true)
+      + (rs ? fila(t('level'), mio.nivel, rs.nivel) + fila(t('races'), mio.carreras, rs.carreras) + fila(t('days'), mio.dias, rs.dias) + fila(t('streak'), mio.racha, rs.racha) + fila(t('best_streak'), mio.mejorRacha, rs.mejorRacha) + fila(t('km'), mio.km, rs.km, (x) => km(x) + ' km') + fila(t('drift_time'), mio.derrapeSeg, rs.derrapeSeg, mins) : '');
+    html(`<button class="vt-atras" data-tab="${jugadorVuelta}" style="position:absolute;left:12px;bottom:10px">← ${t(jugadorVuelta === 'amigos' ? 'friends' : 'ranking')}</button>
+      <div class="vt-lado izq">${perfil.d.pais ? bandera(perfil.d.pais) : ''}${esc(t('rk_you'))}</div><div class="vt-vs">VS</div><div class="vt-lado der">${bandera(j.pais)}${esc(j.nombre)}${j.rango ? ' · #' + j.rango : ''}</div>
+      <div class="vt-tabla">${filas}${!jugadorExtra ? `<p class="hint">${t('jg_loading')}</p>` : ''}</div>
+      <div class="vt-acc">${j.tiempo ? `<button class="fant" data-ghonline="${j.id}">👻 ${t('fr_race')}</button>` : ''}${acciones}</div>`);
+    escenario3D({ tipo: 'duelo', equipos: [miEquipo(), equipoDe(j.id)] });
   }
 
   // ---------- MAPAS ANTERIORES ----------
@@ -235,11 +292,29 @@ export function crearUI(ctx) {
   const mapasInfo = {}, topMapa = {}; let mapaSel = null, colaInfo = null, colaTop = null;
   const PRIMER_DIA = 20261218;   // el juego salió el 18-12-2026: no hay mapas anteriores
   const diasMapas = () => { const l = []; for (let k = 0; k < 31; k++) { const s = semillaDeHoy(new Date(Date.now() - k * 86400000)); if (s >= PRIMER_DIA || k === 0) l.push(s); } return l; };
+  function trazado(c) {   // plano del circuito al estilo de las retransmisiones: girado para llenar el hueco, tres sectores, salida y bandera
+    const W = 220, H = 100, M = 11, pts = c.pts.filter((_, i) => i % 2 === 0 || i === c.pts.length - 1);
+    let mejor = null;
+    for (let g = 0; g < 360; g += 6) {
+      const co = Math.cos(g * Math.PI / 180), si = Math.sin(g * Math.PI / 180), p = pts.map((q) => [q.x * co - q.z * si, q.x * si + q.z * co]);
+      const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), an = Math.max(...xs) - x0, al = Math.max(...ys) - y0, k = Math.min((W - 2 * M) / an, (H - 2 * M) / al);
+      const nota = k * (p[0][0] < p[p.length - 1][0] ? 1 : 0.999);   // a igualdad, la salida a la izquierda
+      if (!mejor || nota > mejor.nota) mejor = { nota, p: p.map((q) => [(W - an * k) / 2 + (q[0] - x0) * k, (H - al * k) / 2 + (q[1] - y0) * k]) };
+    }
+    const p = mejor.p, n = p.length, linea = (a, b) => p.slice(a, b).map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
+    const trazo = (puntos, color, ancho, extra = '') => `<polyline points="${puntos}" fill="none" stroke="${color}" stroke-width="${ancho}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`;
+    const t1 = Math.round(n / 3), t2 = Math.round(2 * n / 3), todo = linea(0, n);
+    const giro = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI, ini = p[0], fin = p[n - 1];
+    const meta = [0, 1, 2, 3, 4, 5].map((k) => `<rect x="${-3 + (k % 2) * 3}" y="${-4.5 + Math.floor(k / 2) * 3}" width="3" height="3" fill="${(k % 2 + Math.floor(k / 2)) % 2 ? '#111' : '#fff'}"/>`).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${trazo(todo, '#000', 10, 'opacity=".45" transform="translate(0 2.5)"')}${trazo(todo, '#f4f6ff', 7.6)}${trazo(todo, '#242038', 5.4)}${trazo(linea(0, t1 + 1), '#22d3ee', 2.4)}${trazo(linea(t1, t2 + 1), '#ff37c8', 2.4)}${trazo(linea(t2, n), '#ffd23a', 2.4)}
+      <g transform="translate(${ini[0].toFixed(1)} ${ini[1].toFixed(1)}) rotate(${giro(ini, p[5] || fin).toFixed(0)})"><circle r="6" fill="#3dff8a" stroke="#0b0b14" stroke-width="1.5"/><path d="M-2 -3.2 L3.4 0 L-2 3.2 Z" fill="#0b0b14"/></g>
+      <g transform="translate(${fin[0].toFixed(1)} ${fin[1].toFixed(1)}) rotate(${giro(p[n - 6] || ini, fin).toFixed(0)})"><rect x="-4" y="-5.5" width="8" height="11" rx="1" fill="#0b0b14"/>${meta}</g></svg>`;
+  }
   function cargarInfosMapas() {   // genera el circuito de cada día (unos 100 ms) poco a poco, sin congelar el menú
     if (colaInfo) return; const pend = diasMapas().filter((s) => !mapasInfo[s]); if (!pend.length) return;
     colaInfo = true; let n = 0;
     const paso = () => { const s = pend.shift(); if (!s) { colaInfo = null; return; }
-      try { const c = crearCircuitoDelDia(s); mapasInfo[s] = { nombre: c.nombre, zona: c.zona, largo: Math.round(c.largo), atajos: (c.ramas || []).length }; } catch (e) { mapasInfo[s] = { nombre: fechaDe(s), zona: '', largo: 0, atajos: 0 }; }
+      try { const c = crearCircuitoDelDia(s); mapasInfo[s] = { svg: trazado(c), nombre: c.nombre, zona: c.zona, largo: Math.round(c.largo), atajos: (c.ramas || []).length }; } catch (e) { mapasInfo[s] = { nombre: fechaDe(s), zona: '', largo: 0, atajos: 0 }; }
       if (++n % 3 === 0 || !pend.length) { if (tab === 'mapas') pintar(); }
       setTimeout(paso, 16); };
     setTimeout(paso, 30);
@@ -254,65 +329,74 @@ export function crearUI(ctx) {
     const i = mapasInfo[s], rg = reglaTxt(reglaDelDia(s));
     return { nombre: i ? i.nombre : '…', zona: i ? i.zona : '', rg, hoy: k === 0 };
   }
+  function dibujoMapa(s) { return (mapasInfo[s] && mapasInfo[s].svg) || ''; }
+  function fotoMapa(s, grande) { return `<img alt="" loading="lazy" src="miniaturas/mapa-${s}.jpg" onerror="this.remove()">${grande ? `<img alt="" src="miniaturas/mapa-${s}-g.jpg" onerror="this.remove()">` : ''}`; }
   function pintarMapas() {
-    const sc = $('pantalla').querySelector('.lista.mapas')?.scrollTop || 0, dias = diasMapas(), hoy = dias[0];
+    const dias = diasMapas(), hoy = dias[0];
     cargarInfosMapas();
+    const regalos = perfil.tiene('llama', 'navidad') ? '' : `${t('gf_late')} <b>${t('gf_late_total')} ${perfil.d.regalosNav || 0}</b> · ${t('gf_late_goals')}`;
+    escenario3D({ tipo: 'fondo' });
     if (mapaSel) {
       const s = mapaSel, k = dias.indexOf(s), c = cabMapa(s, k), rec = recordDe(s), i = mapasInfo[s], tp = topMapa[s], gh = cargarFantasmas(s).filter((g) => g.id !== 'yo');
       cargarTopsMapas([s, ...dias]);
-      let tabla;
+      let tabla, ids = [];
       if (ctx.demo || !online.hayServidor()) tabla = `<p class="hint">${t('maps_offline')}</p>`;
       else if (!tp || tp.cargando) tabla = `<p class="hint">${t('rk_loading')}</p>`;
       else if (!tp.r.ok) tabla = `<p class="hint">${t('rk_error')}</p>`;
       else {
-        const filas = tp.r.top.map((f) => `<div class="fila ${f.id === perfil.d.id ? 'yo' : ''}"><span class="pos">${MEDALLA[f.rango - 1] || f.rango}</span><span class="av">${avatarDe(f.avatar)}</span><span class="nm">${bandera(f.pais)} ${esc(f.nombre)}</span><b>${fmtTiempo(f.tiempo)}</b></div>`).join('');
-        const yo = tp.r.yo && !tp.r.top.some((f) => f.id === perfil.d.id) ? `<div class="fila yo"><span class="pos">${tp.r.yo.rango}</span><span class="av">🏎️</span><span class="nm">${esc(perfil.d.nombre || t('gh_you'))}</span><b>${fmtTiempo(tp.r.yo.tiempo)}</b></div>` : '';
-        tabla = `<p class="hint">${tp.r.total} ${t('races').toLowerCase()}</p><div class="lista">${filas || '<p class="hint">—</p>'}${yo}</div>`;
+        const fila = (f, pos) => `<div class="vt-fila ${f.id === perfil.d.id ? 'yo' : ''}" style="height:42px"><span class="vt-pos">${pos}</span>${fotoMini(f.id)}<span class="vt-quien"><span>${bandera(f.pais)}${esc(f.nombre)}</span></span><span class="vt-t">${fmtTiempo(f.tiempo)}</span></div>`;
+        const filas = tp.r.top.map((f) => fila(f, MEDALLA[f.rango - 1] || f.rango)).join('');
+        const yo = tp.r.yo && !tp.r.top.some((f) => f.id === perfil.d.id) ? fila({ id: perfil.d.id, nombre: perfil.d.nombre || t('gh_you'), pais: perfil.d.pais, tiempo: tp.r.yo.tiempo }, tp.r.yo.rango) : '';
+        ids = tp.r.top.map((f) => f.id);
+        tabla = `<p class="hint">${tp.r.total} ${t('races').toLowerCase()}</p>${filas || '<p class="hint">—</p>'}${yo}`;
       }
-      const ghs = gh.length ? `<h3 class="it">👻 ${t('gh_title')}</h3><div class="lista">${gh.map((g) => `<div class="fila"><span class="nm">${esc(g.nombre)}</span><b>${fmtTiempo(g.tiempo)}</b></div>`).join('')}</div>` : '';
-      $('pantalla').innerHTML = `<button class="am-ghost mp-b mp-atras" data-mapa-atras="1">← ${t('maps_title')}</button>
-        <div class="mp-cab"><small>${fechaDe(s)}${k === 0 ? ' · ' + t('maps_today') : ''}</small><h2 class="it">${esc(c.nombre)}</h2><p class="hint">${esc(c.zona)}${i && i.largo ? ' · ' + i.largo + ' m' : ''}${i && i.atajos ? ' · ' + i.atajos + ' ' + t('maps_shortcuts') : ''} · ${esc(c.rg.nombre)}</p></div>
-        <div class="mp-tu"><div><small>${t('maps_best')}</small><b>${rec ? fmtTiempo(rec) : '—'}</b></div><button class="am-ghost mp-b grande" data-mapa="${s === hoy ? 0 : s}">▶ ${t('maps_play')}</button></div>
-        ${s === hoy ? '' : `<p class="hint">${t('maps_nocoins')}</p>`}
-        ${(s === 20261224 || s === 20261225) && s !== hoy && !perfil.tiene('llama', 'navidad') ? `<p class="hint">${t('gf_late')}<br><b>${t('gf_late_total')} ${perfil.d.regalosNav || 0}</b> · ${t('gf_late_goals')}</p>` : ''}
-        <h3 class="it">🏁 ${t('maps_times')}</h3>${tabla}${ghs}`;
+      const ghs = gh.length ? `<h3 class="it">👻 ${t('gh_title')}</h3>${gh.map((g) => `<div class="vt-fila" style="height:34px"><span class="vt-quien" style="padding-left:8px">${esc(g.nombre)}</span><span class="vt-t">${fmtTiempo(g.tiempo)}</span></div>`).join('')}` : '';
+      html(`<div class="vt-det">${fotoMapa(s, true)}${dibujoMapa(s)}<div class="info">
+        <button class="vt-atras" data-mapa-atras="1">← ${t('maps_title')}</button>
+        <h3 class="tit">${esc(c.nombre)}</h3><div>${fechaDe(s)}${k === 0 ? ' · ' + t('maps_today') : ''} · ${esc(c.zona)}${i && i.largo ? ' · ' + i.largo + ' m' : ''}${i && i.atajos ? ' · ' + i.atajos + ' ' + t('maps_shortcuts') : ''} · ${esc(c.rg.nombre)}</div>
+        <div>${t('maps_best')}: <span class="vt-t">${rec ? fmtTiempo(rec) : '—'}</span></div>
+        <button class="vt-grande" data-mapa="${s === hoy ? 0 : s}">▶ ${t('maps_play')}</button>
+        <div class="vt-scroll" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:5px">${s === hoy ? '' : `<p class="hint">${t('maps_nocoins')}</p>`}${(s === 20261224 || s === 20261225) && s !== hoy && regalos ? `<p class="hint">${regalos}</p>` : ''}${tabla}${ghs}</div></div></div>`);
+      completarFotos(ids);
       return;
     }
     cargarTopsMapas(dias);
-    const nav = perfil.tiene('llama', 'navidad') ? '' : `<p class="hint">${t('gf_late')}<br><b>${t('gf_late_total')} ${perfil.d.regalosNav || 0}</b> · ${t('gf_late_goals')}</p>`;
-    const filas = dias.map((s, k) => {
-      const c = cabMapa(s, k), rec = recordDe(s), tp = topMapa[s], mejor = tp && tp.r && tp.r.ok && tp.r.top[0] ? tp.r.top[0] : null;
-      return `<button class="mp-card ${s === semilla ? 'actual' : ''}" data-mapa-ver="${s}">${!ctx.demo && !mapaJugado(s) ? PUNTO : ''}<span class="mp-fecha"><b>${fechaDe(s).slice(0, 5)}</b>${k === 0 ? `<em>${t('maps_today')}</em>` : ''}</span>
-        <span class="mp-f"><b>${esc(c.nombre)}</b><small>${esc(c.zona)} · ${esc(c.rg.nombre)}</small></span>
-        <span class="mp-r"><small>${t('maps_you')}</small><b>${rec ? fmtTiempo(rec) : '—'}</b>${mejor ? `<small>🥇 ${esc(mejor.nombre)} · ${fmtTiempo(mejor.tiempo)}</small>` : ''}</span></button>`; }).join('');
-    $('pantalla').innerHTML = `<h2 class="it">🗺️ ${t('maps_title')}</h2><p class="hint">${t('maps_hint')}</p>${nav}<div class="lista mapas">${filas}</div>`;
-    const l = $('pantalla').querySelector('.lista.mapas'); if (l) l.scrollTop = sc;
+    const ids = [];
+    const paradas = dias.map((s, k) => {
+      const c = cabMapa(s, k), rec = recordDe(s), tp = topMapa[s], g = tp && tp.r && tp.r.ok && tp.r.top[0] ? tp.r.top[0] : null, nuevo = !mapaJugado(s);
+      if (g) ids.push(g.id);
+      return `<div class="vt-parada ${k === 0 ? 'hoy' : ''}"><button class="vt-postal" data-mapa-ver="${s}"><div class="vt-vista">${fotoMapa(s)}<span class="vt-fecha">${k === 0 ? t('maps_today') : fechaDe(s).slice(0, 5)}</span></div>
+        <div class="vt-nom"><b>${esc(c.nombre)}</b><small>${esc(c.zona)} · ${esc(c.rg.nombre)}</small></div>
+        <div class="vt-trazo">${dibujoMapa(s)}${mapasInfo[s] && mapasInfo[s].largo ? `<em>${(mapasInfo[s].largo / 1000).toFixed(2)} km</em>` : ''}</div>
+        <div class="vt-datos"><div><small>${t('maps_you')}</small><b>${rec ? fmtTiempo(rec) : '—'}</b></div>${g ? `<div class="gana">${fotoMini(g.id, '')}<span><small>🥇 ${bandera(g.pais)}${esc(g.nombre)}</small><b>${fmtTiempo(g.tiempo)}</b></span></div>` : '<div></div>'}</div></button>${!ctx.demo && nuevo ? PUNTO : ''}<span class="vt-nodo ${nuevo ? 'nuevo' : ''}">${nuevo ? '▶' : '✔'}</span></div>`;
+    }).join('');
+    html(`<h2 class="it">${t('maps_title')}</h2>${regalos ? `<div class="vt-aviso">${regalos}</div>` : ''}<div class="vt-ruta vt-scroll"><div class="vt-pista">${paradas}</div></div>`);
+    completarFotos(ids);
   }
 
   // ---------- FANTASMAS Y AMIGOS ----------
   const grupos = (id) => id.match(/.{1,4}/g).join(' ');
   function pintarAmigos() {
-    const am = perfil.d.amigos || [], yo = ctx.mejor(), av = POR_ID[clave('avatar', perfil.d.equipo.avatar)]?.valor || '🏎️';
-    const filasAm = am.map((a) => ({ a, d: amigosDatos[a.id] }));
-    // clasificación de hoy entre tú y tus amigos
-    const tabla = [{ yo: true, nombre: perfil.d.nombre || t('gh_you'), av, tiempo: yo || null }, ...filasAm.map(({ a, d }) => ({ id: a.id, nombre: (d && d.nombre) || a.nombre || '…', av: avatarDe(d && d.avatar, '👤'), tiempo: d ? d.tiempo : null }))]
+    const am = [...(perfil.d.amigos || []), ...(FALSO ? [FALSO] : [])], yo = ctx.mejor();
+    const tabla = [{ yo: true, id: perfil.d.id, nombre: perfil.d.nombre || t('gh_you'), pais: perfil.d.pais, tiempo: yo || null }, ...am.map((a) => { const d = a === FALSO ? FALSO : amigosDatos[a.id], f = fichas[a.id]; return { id: a.id, nombre: (d && d.nombre) || a.nombre || (f && f.nombre) || '…', pais: (d && d.pais) || (f && f.pais) || '', tiempo: d ? d.tiempo : null }; })]
       .sort((x, y) => (x.tiempo ?? 1e9) - (y.tiempo ?? 1e9));
-    const clasif = tabla.map((f, i) => `<div class="am-fila ${f.yo ? 'yo' : ''}"><span class="am-pos">${f.tiempo ? ['🥇', '🥈', '🥉'][i] || i + 1 : '·'}</span><span class="am-av">${esc(f.av)}</span><span class="am-nm">${f.id ? `<button class="am-ver" data-jugador="${f.id}">${esc(f.nombre)}</button>` : esc(f.nombre)}${f.yo ? ' <small>(' + t('gh_you') + ')</small>' : ''}</span><b>${f.tiempo ? fmtTiempo(f.tiempo) : t('fr_nodata')}</b>${f.id && f.tiempo ? `<button class="am-btn" data-ghonline="${f.id}" title="${t('gh_title')}">👻</button>` : ''}</div>`).join('');
-    const tarjetas = filasAm.map(({ a, d }) => { const dl = d && yo ? d.tiempo - yo : null;
-      return `<div class="am-card"><div class="am-cab"><button class="am-ver" data-jugador="${a.id}"><span class="am-av grande">${avatarDe(d && d.avatar, '👤')}</span><div><b>${esc((d && d.nombre) || a.nombre || '…')}</b><small>${grupos(a.id).slice(0, 14)}…</small></div><span class="am-ir">›</span></button><button class="am-x" data-delamigo="${a.id}" title="${t('fr_remove')}">✕</button></div>
-        <div class="am-datos"><div><small>${t('fr_today')}</small><b>${d ? fmtTiempo(d.tiempo) : '—'}</b></div><div><small>${t('fr_vs')}</small><b class="${dl === null ? '' : dl < 0 ? 'peor' : 'mejor'}">${dl === null ? '—' : (dl > 0 ? '+' : '−') + Math.abs(dl).toFixed(2)}</b></div></div>
-        ${d ? `<button class="am-ghost" data-ghonline="${a.id}">👻 ${t('fr_race')}</button>` : `<p class="hint">${online.hayServidor() ? t('fr_nodata') : t('fr_offline')}</p>`}</div>`; }).join('');
-    const solicitudes = social.recibidas.length ? `<h3 class="it">🔔 ${t('fr_req_title')}</h3><div class="am-lista">${social.recibidas.map((r) => `<div class="am-fila sol"><span class="am-av">${avatarDe(r.avatar, '👤')}</span><span class="am-nm"><button class="am-ver" data-jugador="${r.id}">${esc(r.nombre)}</button> <small>${t('fr_wants')}</small></span><button class="am-btn ok" data-amistad="aceptar" data-otro="${r.id}">✓ ${t('fr_accept')}</button><button class="am-btn" data-amistad="rechazar" data-otro="${r.id}">✕</button></div>`).join('')}</div>` : '';
+    const carnets = tabla.map((f, i) => {
+      const dif = !f.yo && f.tiempo && yo ? yo - f.tiempo : null, e = equipoDe(f.id), k = e !== undefined && JSON.stringify(e);
+      const nivel = f.yo ? progresoNivel(perfil.d.xp).nivel : fichas[f.id] && fichas[f.id].resumen && fichas[f.id].resumen.nivel;
+      const pill = f.yo ? `<span class="vt-pill tu">${t('rk_you')}</span>` : dif === null ? '' : dif < 0 ? `<span class="vt-pill gano">${(-dif).toFixed(2)} s ${es() ? 'MÁS LENTO' : 'SLOWER'}</span>` : `<span class="vt-pill pierdo">${dif.toFixed(2)} s ${es() ? 'MÁS RÁPIDO' : 'FASTER'}</span>`;
+      return `<div class="vt-carnet ${f.yo ? 'yo' : ''}"><button class="ver" ${f.yo ? 'data-tab="micoche"' : `data-jugador="${f.id}"`}><img class="foto" alt="" data-exacta="${f.id}" src="${(k && fotos[k]) || miniCoche(e)}">${f.tiempo ? `<span class="puesto">${['🥇', '🥈', '🥉'][i] || ''}</span>` : ''}<span class="nom">${f.pais ? bandera(f.pais) : ''}${esc(f.nombre)}</span><span class="niv">${nivel ? t('level') + ' ' + nivel : '&nbsp;'}</span><span class="hora">${f.tiempo ? fmtTiempo(f.tiempo) : '—'}</span>${pill}</button>${f.yo || f.id === 'falso' ? '' : `<button class="vt-quitar" data-delamigo="${f.id}" title="${t('fr_remove')}">✕</button>`}</div>`;
+    }).join('');
+    const solicitudes = social.recibidas.map((r) => `<div class="vt-carnet caja"><small>🔔 ${t('fr_req_title')}</small><button data-jugador="${r.id}">${esc(r.nombre)}</button><small>${t('fr_wants')}</small><button class="mas" data-amistad="aceptar" data-otro="${r.id}">✓ ${t('fr_accept')}</button><button data-amistad="rechazar" data-otro="${r.id}">✕ ${t('fr_reject')}</button></div>`).join('');
+    const codigo = `<div class="vt-carnet caja"><small>${t('fr_my')}</small><div class="cod">${grupos(perfil.d.id)}</div><div class="bts"><button data-accion="fr-copiar">📋 ${t('fr_copy')}</button><button data-accion="fr-compartir">📤 ${t('fr_share')}</button></div><input id="in-amigo" placeholder="${t('fr_ph')}" autocomplete="off" spellcheck="false"><button class="mas" data-accion="fr-anadir">＋ ${t('fr_add')}</button></div>`;
     const lista = cargarFantasmas(semilla), act = activos();
     const ghosts = lista.map((g) => `<div class="am-fila"><button class="am-btn ${act.includes(g.id) ? 'on' : ''}" data-gh="${esc(g.id)}">👻</button><span class="am-nm">${esc(g.id === 'yo' ? t('gh_you') : g.nombre)}</span><b>${fmtTiempo(g.tiempo)}</b>${g.id === 'yo' ? '' : `<button class="am-x" data-ghdel="${esc(g.id)}">✕</button>`}</div>`).join('');
-    $('pantalla').innerHTML = `<h2 class="it">👥 ${t('fr_title')}</h2><p class="hint">${t('fr_hint')}</p>
-      <div class="am-codigo"><small>${t('fr_my')}</small><div class="cod">${grupos(perfil.d.id)}</div><div class="fila-bk"><button data-accion="fr-copiar">📋 ${t('fr_copy')}</button><button data-accion="fr-compartir">📤 ${t('fr_share')}</button></div></div>
-      <h3 class="it">${t('fr_add')}</h3><div class="am-anadir"><input id="in-amigo" placeholder="${t('fr_ph')}" autocomplete="off" spellcheck="false"><button data-accion="fr-anadir">＋</button></div>
-      ${solicitudes}${am.length ? `<h3 class="it">🏁 ${t('fr_board')}</h3><div class="am-lista">${clasif}</div><h3 class="it">${t('fr_title')}</h3><div class="am-cards">${tarjetas}</div>` : `<div class="am-vacio">👥<p>${t('fr_none')}</p></div>`}
-      ${ctx.demo || online.hayServidor() ? '' : `<p class="hint">${t('fr_offline')}</p>`}
-      <h3 class="it">👻 ${t('gh_title')}</h3><p class="hint">${t('gh_hint')}</p><div class="am-lista">${ghosts || `<p class="hint">${t('gh_none')}</p>`}</div>
-      <div class="fila-bk"><button data-accion="gh-copiar">📋 ${t('gh_share')}</button></div>
-      <textarea id="in-gh" rows="2" placeholder="${t('gh_paste')}" spellcheck="false"></textarea><div class="fila-bk"><button data-accion="gh-anadir">${t('gh_add')}</button></div>`;
+    const hoja = hojaAmigos ? `<div class="vt-hoja"><button class="vt-atras cerrar" data-vt="fantasmas">✕</button><div class="vt-scroll"><h3 class="it">👻 ${t('gh_title')}</h3><p class="hint">${t('gh_hint')}</p><div class="am-lista">${ghosts || `<p class="hint">${t('gh_none')}</p>`}</div>
+      <div class="fila-bk"><button data-accion="gh-copiar">📋 ${t('gh_share')}</button></div><textarea id="in-gh" rows="2" placeholder="${t('gh_paste')}" spellcheck="false"></textarea><div class="fila-bk"><button data-accion="gh-anadir">${t('gh_add')}</button></div></div></div>` : '';
+    html(`<h2 class="it">${t('fr_title')}</h2>${am.length ? '' : `<div class="vt-aviso">${t('fr_none')}</div>`}${ctx.demo || online.hayServidor() ? '' : `<div class="vt-aviso">${t('fr_offline')}</div>`}
+      <div class="vt-carnets vt-scroll">${solicitudes}${carnets}${codigo}</div>
+      <div class="vt-abajo"><button data-vt="anadir">＋ ${t('fr_add')}</button><button data-vt="peticiones">🔔 ${es() ? 'Solicitudes' : 'Requests'}${social.recibidas.length ? ' (' + social.recibidas.length + ')' : ''}</button><button data-vt="fantasmas" class="${hojaAmigos ? 'on' : ''}">👻 ${t('gh_title')}</button></div>${hoja}`);
+    escenario3D({ tipo: 'fondo' });
+    tabla.forEach((f) => { fotoExacta(f.id); if (!f.yo && equipoDe(f.id) === undefined) pedirFicha(f.id).then(() => { if (tab === 'amigos' && equipos[f.id] !== undefined) pintar(); }); });
   }
   async function cargarAmigos() {
     if (ctx.demo) return;
@@ -337,29 +421,24 @@ export function crearUI(ctx) {
   // ---------- PERFIL ----------
   function pintarPerfil() {
     const d = perfil.d, p = progresoNivel(d.xp), s = d.stats, av = POR_ID[clave('avatar', d.equipo.avatar)]?.valor || '🏎️';
-    const km = s.km < 10 ? s.km.toFixed(1) : Math.round(s.km), mins = (x) => Math.floor(x / 60) + ' min';
-    const logros = LOGROS.map(l => {
-      const hecho = !!d.logros[l.id], [a, b] = l.prog(d), i = idiomaActual() === 'es' ? 0 : 1;
-      return `<div class="logro ${hecho ? 'ok' : ''}"><span>${hecho ? '🏅' : '🔒'}</span><div><b>${l.n[i]}</b><small>${l.d[i]}</small>${hecho ? '' : `<i><u style="width:${Math.min(100, Math.round(100 * a / b))}%"></u></i>`}</div><em>${MON} ${l.monedas}</em></div>`;
-    }).join('');
-    $('pantalla').innerHTML = `
-      <div class="cab-perfil"><div class="avatar">${av}</div><div class="datos">
-        <input id="in-nombre" maxlength="14" placeholder="${t('name_ph')}" value="${esc(d.nombre)}">
-        ${ctx.htmlPais ? ctx.htmlPais() : ''}
-        <div class="titulo it">${esc(nombreDe(tituloDe(p.nivel)))} · ${t('level')} ${p.nivel}</div>
-        <div class="barra-xp"><u style="width:${Math.round(p.frac * 100)}%"></u></div><small>${p.dentro} / ${p.total} XP</small></div></div>
-      <button class="mc-tarjeta" data-tab="micoche"><span>🚗</span><div><b>${t('my_car')}</b><small>${esc(nombreDe(POR_ID[clave('coche', d.equipo.coche)].n))} · ${t('my_car_see')}</small></div><em>›</em></button>
-      <div class="stats">
-        <div><b>${s.carreras}</b><span>${t('races')}</span></div><div><b>${s.diasJugados}</b><span>${t('days')}</span></div>
-        <div><b>🔥 ${perfil.racha(semilla)}</b><span>${t('streak')}</span></div><div><b>${s.mejorRacha}</b><span>${t('best_streak')}</span></div>
-        <div><b>${km} km</b><span>${t('km')}</span></div><div><b>${mins(s.derrapeSeg)}</b><span>${t('drift_time')}</span></div></div>
-      <h3 class="it">${t('achievements')}</h3><div class="logros">${logros}</div>
+    const km = s.km < 10 ? s.km.toFixed(1) : Math.round(s.km), i = es() ? 0 : 1;
+    const logros = LOGROS.map((l) => { const [a, b] = l.prog(d), hecho = !!d.logros[l.id]; return { l, hecho, a: Math.min(a, b), b, pct: hecho ? 100 : Math.round(Math.min(1, a / b) * 100) }; }).sort((x, y) => y.hecho - x.hecho || y.pct - x.pct);
+    const medallas = logros.map((x) => `<button class="vt-l ${x.hecho ? 'ok' : ''}" data-vt="logro" data-id="${x.l.id}" style="--p:${x.pct}"><span class="vt-aro"><i>${x.hecho ? '🏅' : '🔒'}</i></span><small>${x.l.n[i]}</small></button>`).join('');
+    const sel = logros.find((x) => x.l.id === logroSel);
+    const globo = sel ? `<div class="vt-globo"><b>${sel.l.n[i]}</b> · ${sel.l.d[i]} · ${sel.hecho ? '✓' : Math.floor(sel.a) + ' / ' + sel.b} · ${MON} ${sel.l.monedas}</div>` : '';
+    const ajustes = ajustesAbierto ? `<div class="vt-hoja"><button class="vt-atras cerrar" data-vt="ajustes">✕</button><div class="vt-scroll">
       <div id="cuenta-perfil">${ctx.htmlCuenta ? ctx.htmlCuenta() : ''}</div>
-      <h3 class="it">${t('language')}</h3><div class="cats"><button data-idioma="es" class="${idiomaActual() === 'es' ? 'on' : ''}">Español</button><button data-idioma="en" class="${idiomaActual() === 'en' ? 'on' : ''}">English</button></div>
+      <h3 class="it">${t('language')}</h3><div class="cats"><button data-idioma="es" class="${es() ? 'on' : ''}">Español</button><button data-idioma="en" class="${es() ? '' : 'on'}">English</button></div>
       <h3 class="it">${t('backup')}</h3><p class="hint">${t('backup_txt')}</p>
       <div class="fila-bk"><button data-accion="copiar">${t('copy_code')}</button></div>
       <textarea id="in-codigo" rows="2" placeholder="${t('paste_code')}">${esc(backupTxt)}</textarea>
-      <div class="fila-bk"><button data-accion="restaurar">${t('restore')}</button><button class="peligro" data-accion="borrar">${t('reset')}</button></div>`;
+      <div class="fila-bk"><button data-accion="restaurar">${t('restore')}</button><button class="peligro" data-accion="borrar">${t('reset')}</button></div></div></div>` : '';
+    html(`<div class="vt-carne"><div class="vt-av">${av}</div><input id="in-nombre" maxlength="14" placeholder="${t('name_ph')}" value="${esc(d.nombre)}">${ctx.htmlPais ? ctx.htmlPais() : ''}
+        <div class="vt-titulo">${esc(nombreDe(tituloDe(p.nivel)))} · ${t('level')} ${p.nivel}</div><div class="barra-xp"><u style="width:${Math.round(p.frac * 100)}%"></u></div><small>${p.dentro} / ${p.total} XP</small></div>
+      <button class="vt-ajustes" data-vt="ajustes">⚙ ${es() ? 'Cuenta · Idioma · Copia' : 'Account · Language · Backup'}</button>
+      <div class="vt-cifras">${[['🏁', s.carreras, t('races')], ['📅', s.diasJugados, t('days')], ['🔥', perfil.racha(semilla), t('streak')], ['⭐', s.mejorRacha, t('best_streak')], ['🛣️', km + ' km', t('km')], ['💨', Math.floor(s.derrapeSeg / 60) + ' min', t('drift_time')]].map(([ic, v, n]) => `<div class="vt-d"><i>${ic}</i><b>${v}</b><span>${n}</span></div>`).join('')}</div>
+      <button class="vt-micoche" data-tab="micoche">🚗 ${t('my_car')} ›</button>${globo}<div class="vt-logros vt-scroll">${medallas}</div>${ajustes}`);
+    escenario3D({ tipo: 'perfil', equipos: [miEquipo()] });
   }
 
   function pintarMiCoche() {
@@ -381,11 +460,13 @@ export function crearUI(ctx) {
   // ---------- control de pantallas ----------
   function pintar() {
     pintarNav(); pintarCarrera();
-    const panel = tab !== 'carrera';
+    const panel = tab !== 'carrera', vitrina = panel && VITRINA.includes(tab) && ctx.estado() === 'menu';
     $('pantalla').classList.toggle('oculto', !panel); $('menu').classList.toggle('oculto', panel || ctx.estado() !== 'menu');
     document.body.classList.toggle('con-panel', panel && ctx.estado() === 'menu');
+    document.body.classList.toggle('vitrina', vitrina);
+    document.body.classList.toggle('vista-coche', tab === 'micoche');
+    if (!vitrina) { escenario3D(null); ultimaPantalla = ''; }
     if (tab === 'garaje') pintarGaraje(); else if (tab === 'ranking') pintarRanking(); else if (tab === 'mapas') pintarMapas(); else if (tab === 'amigos') pintarAmigos(); else if (tab === 'perfil') pintarPerfil(); else if (tab === 'micoche') pintarMiCoche(); else if (tab === 'jugador') pintarJugador();
-    document.body.classList.toggle('vista-coche', tab === 'micoche' || tab === 'jugador');
     pintarMejor();
   }
   function pintarMejor() { const m = ctx.mejor(); if ($('m-mejor')) $('m-mejor').textContent = m ? t('best_you') + '  ' + fmtTiempo(m) : t('no_time'); }
@@ -401,6 +482,7 @@ export function crearUI(ctx) {
   // ---------- eventos ----------
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (clicVitrina(b)) return;
     if (b.dataset.jugador) { abrirJugador(b.dataset.jugador); return; }
     if (b.dataset.amistad) { const ac = b.dataset.amistad, id = b.dataset.otro; online.amistad(perfil, id, ac).then((r) => { if (r.ok && ac === 'pedir') toast(r.estado === 'aceptada' ? t('fr_now') : t('fr_sent_toast')); else if (r.ok && ac === 'aceptar') toast(t('fr_now')); if (ac === 'quitar') { perfil.d.amigos = perfil.d.amigos.filter((a) => a.id !== id); perfil.guardar(); } cargarSocial(); }); return; }
     if (b.dataset.tab) { mapaSel = null; mostrar(b.dataset.tab); return; }

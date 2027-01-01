@@ -2,6 +2,7 @@ import { DEMO, prepararDemo } from './demo.js';
 import { crearEstudio } from './estudio.js';
 import { crearGuia } from './guia.js';
 import { htmlMini } from './miniaturas.js';
+import { crearEscenario } from './escenario.js';
 import * as THREE from 'three';
 import { semillaDeHoy, finDelDia, SUPERFICIES } from './track.js';
 import { nuevoCoche, pasoCoche, cruzaMeta, pilotoAuto, DT, TUNE, TUNE_DEF } from './car.js';
@@ -495,7 +496,7 @@ function escalaVisual() {
 }
 function empezar() {
   if (estado !== 'menu') return;
-  $('menu').classList.add('oculto'); $('pantalla').classList.add('oculto'); document.body.classList.remove('menu-activo', 'con-panel', 'fin-activo'); $('hud').classList.remove('oculto');
+  $('menu').classList.add('oculto'); $('pantalla').classList.add('oculto'); document.body.classList.remove('menu-activo', 'con-panel', 'fin-activo', 'vitrina'); escenario.poner(null); modelo.raiz.visible = true; $('hud').classList.remove('oculto');
   estado = 'cuenta'; cuenta = 3.99; construirModelo(); resetCoche(); retoDelDia();
 }
 function reiniciar() {
@@ -523,6 +524,7 @@ function avisar(txt, ms = 900) { const el = $('aviso'); el.textContent = txt; el
 let secretoVisto = 0; setInterval(() => { if (coche.secreto && !secretoVisto) { avisar('SECRET CONTAINER!  FULL BOOST', 1800); sonido.pip('meta'); } secretoVisto = coche.secreto; }, 80);
 let campVistas = 0; setInterval(() => { const n = coche.camp || 0; if (n > campVistas) { avisar(n === 12 ? '12 / 12  HAPPY NEW YEAR!' : n + ' / 12', n === 12 ? 2200 : 700); sonido.pip('check'); } campVistas = n; }, 60);
 let hundidosVistos = 0; setInterval(() => { const n = coche.hundidos || 0; if (n > hundidosVistos) avisar(circuito.lava ? 'MELTED!  +3 s' : circuito.fosos ? 'YOU FELL!  +3 s' : 'SPLASH!  +3 s', 1500); hundidosVistos = n; }, 100);
+const escenario = crearEscenario({ scene, circuito, renderer, tam: () => [LW(), LH()] });   // podio, duelo y tu coche en los menús
 const camPos = new THREE.Vector3(), camMira = new THREE.Vector3(); let camInit = false, camRumbo = 0, tMenu = 0, menuAng = 0.75, menuAlt = 0, menuZoom = 1, arrastrando = false, ultArrastre = 0;
 // arrastrar para girar el coche (y rueda / pellizco para acercar) en el menú
 { const cv = renderer.domElement; let ult = null; const punt = new Map(); let dist0 = 0;
@@ -578,6 +580,7 @@ function actualizarCamara(dt) {
   if (Q.has('top')) { const cx = (circuito.minX + circuito.maxX) / 2, cz = (circuito.minZ + circuito.maxZ) / 2, ext = Math.max(circuito.maxX - circuito.minX, circuito.maxZ - circuito.minZ); camera.position.set(cx, ext * 0.95, cz + 1); camera.up.set(0, 0, -1); camera.lookAt(cx, 0, cz); camera.fov = 45; camera.updateProjectionMatrix(); return; }
   if (estado === 'menu') {
     tMenu += dt;
+    if (escenario.activo) { escenario.camara(camera); vistaClave = 'escenario'; return; }
     if (!arrastrando && performance.now() - ultArrastre > 2500 && ui && ui.tab() === 'garaje') menuAng += dt * 0.16;   // gira sola si no la tocas
     const a = window.__angMenu != null ? window.__angMenu : coche.rumbo + menuAng + (document.body.classList.contains('con-panel') ? 0 : Math.sin(tMenu * 0.25) * 0.3 - 0.3);
     const cx = coche.x, cz = coche.z, cy = coche.y;
@@ -756,7 +759,8 @@ function frame(ahora) {
   { const fx = Math.sin(coche.rumbo), fz = Math.cos(coche.rumbo);
     faro.position.set(coche.x + fx * 1.5, coche.y + 1.6, coche.z + fz * 1.5); faro.target.position.set(coche.x + fx * 28, coche.y, coche.z + fz * 28); faro.target.updateMatrixWorld();
     if (lluvia) { const a = lluvia.geometry.attributes.position; for (let i = 0; i < a.count; i += 2) { let y = a.getY(i) - 0.9; if (y < 0) y += 25; a.setY(i, y); a.setY(i + 1, y + 1.1); } a.needsUpdate = true; }
-    luzCoche.position.set(coche.x - fx * 2.5, coche.y + 4.2, coche.z - fz * 2.5);
+    if (estado === 'menu' && escenario.activo) luzCoche.position.set(escenario.posicion.x, escenario.posicion.y + 5, escenario.posicion.z);
+    else luzCoche.position.set(coche.x - fx * 2.5, coche.y + 4.2, coche.z - fz * 2.5);
     const t = performance.now() / 1000;
     for (const h of modelo.haces) h.visible = estado !== 'menu';
     modelo.animar(t, (estado !== 'menu' && coche.turbo > 0) || demoLlama(), dt, estado === 'carrera' && ultFreno, coche.vf);
@@ -777,6 +781,7 @@ function frame(ahora) {
     renderer.render(estudio.scene, camera);
   } else {
     if (modelo.raiz.parent !== scene) scene.add(modelo.raiz);
+    const tapado = estado === 'menu' && escenario.activo; modelo.raiz.visible = !tapado;
     if (fxOn && NOCHE) { if (!composer) crearComposer(); if (NOCHE) bloom.strength = glow; composer.render(); } else renderer.render(scene, camera);
   }
 
@@ -897,7 +902,7 @@ function terminar() {
 let cuentaUI;
 ui = crearUI({
   miniatura: (cat, id) => htmlMini(cat, id, valorVista('coche')),
-  perfil, semilla, circuito, demo: DEMO, demoAmigos: datosDemo && datosDemo.amigos, demoRanking: datosDemo && datosDemo.ranking, estado: () => estado, reconstruir: () => construirModelo(), recargarFantasmas: () => reiniciarFantasmas(), volverAlMenu,
+  perfil, semilla, circuito, escenario, demo: DEMO, demoAmigos: datosDemo && datosDemo.amigos, demoRanking: datosDemo && datosDemo.ranking, estado: () => estado, reconstruir: () => construirModelo(), recargarFantasmas: () => reiniciarFantasmas(), volverAlMenu,
   idiomaCambiado: () => textosMenu(), mejor: () => mejor, htmlCuenta: () => (cuentaUI ? cuentaUI.htmlCuentaPerfil() : ''), htmlPais: () => (cuentaUI ? cuentaUI.htmlPaisPerfil() : '')
 });
 cuentaUI = crearCuenta(perfil, { alCambiarIdioma: () => { textosMenu(); ui.refrescar(); }, toast: (t, ms) => ui.toast(t, ms) });
